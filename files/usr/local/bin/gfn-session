@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Started by greetd. Sets up a Wayland session environment and execs sway.
+# shellcheck source=/dev/null
+source /etc/gfn-appliance/gfn.conf
+
+export XDG_CURRENT_DESKTOP=sway
+export XDG_SESSION_DESKTOP=sway
+export XDG_SESSION_TYPE=wayland
+# Flatpak exports must be on XDG_DATA_DIRS so xdg-open/portal can find the app's
+# .desktop (needed for the OAuth callback URL scheme).
+export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share"
+export MOZ_ENABLE_WAYLAND=1
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/gfn"
+mkdir -p "$state"
+[[ -f $state/sway.log ]] && mv -f "$state/sway.log" "$state/sway.log.old"
+
+args=(-c /etc/gfn-appliance/sway.conf)
+# sway refuses the proprietary/open NVIDIA driver without this flag.
+if [[ -d /sys/module/nvidia_drm ]]; then
+  args=(--unsupported-gpu "${args[@]}")
+fi
+
+exec sway "${args[@]}" >"$state/sway.log" 2>&1

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Onyx One first-boot completion (runs as root, once).
+# Everything that can't or shouldn't happen inside the installer's chroot:
+#  - (re)try installing GeForce NOW from NVIDIA's Flatpak repo
+#  - pull the Flatpak GL extension matching the now-LOADED nvidia module
+#  - re-run phase 03 so the OAuth callback scheme is wired to the installed app
+set -uo pipefail
+APP=com.nvidia.geforcenow
+REPO_DIR=/opt/onyx-one
+DONE=/var/lib/onyx/firstboot.done
+GFN_REPO_URL="https://international.download.nvidia.com/GFNLinux/flatpak/geforcenow.flatpakrepo"
+
+say() { echo "[onyx-firstboot] $*"; }
+
+say "Waiting for the internet…"
+until curl -fsS --max-time 5 -o /dev/null https://dl.flathub.org/repo/summary.idx 2>/dev/null \
+   || curl -fsS --max-time 5 -o /dev/null https://archlinux.org 2>/dev/null; do
+  sleep 5
+done
+
+attempt=0
+until flatpak info "$APP" &>/dev/null; do
+  attempt=$((attempt + 1))
+  say "Installing GeForce NOW (attempt $attempt)…"
+  flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  flatpak remote-add --if-not-exists GeForceNOW "$GFN_REPO_URL"
+  flatpak install -y --noninteractive GeForceNOW "$APP" && break
+  sleep $(( attempt < 6 ? attempt * 10 : 60 ))
+done
+
+say "Updating runtimes and GPU driver extension…"
+flatpak update -y --noninteractive || say "flatpak update failed (the update timer will retry)"
+
+say "Re-applying kiosk / sign-in configuration…"
+bash "$REPO_DIR/phases/03-kiosk.sh"
+
+mkdir -p "$(dirname "$DONE")"
+date -Is >"$DONE"
+say "Setup complete."

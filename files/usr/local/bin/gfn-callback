@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Handler for GeForce NOW's custom URL scheme (OAuth redirect back into the app).
+# Tells gfn-browser to close, then forwards the URL to the Flatpak exactly the way
+# the app's own exported .desktop file would.
+set -u
+url=${1:-}
+touch "${XDG_RUNTIME_DIR:-/tmp}/gfn-auth-done"
+
+APP=com.nvidia.geforcenow
+desktop=""
+for d in "$HOME/.local/share/flatpak/exports/share/applications" /var/lib/flatpak/exports/share/applications; do
+  [[ -f $d/$APP.desktop ]] && { desktop=$d/$APP.desktop; break; }
+done
+
+if [[ -n $desktop ]]; then
+  exec_line=$(grep -m1 '^Exec=' "$desktop" | cut -d= -f2-)
+  # Flatpak wraps file args as "@@u %u @@"; a URL needs no file forwarding.
+  exec_line=${exec_line//@@u /}; exec_line=${exec_line//@@ /}; exec_line=${exec_line// @@/}
+  eval "set -- $exec_line"
+  args=()
+  for a in "$@"; do
+    case $a in
+      %u|%U|%f|%F) args+=("$url") ;;
+      --file-forwarding) ;;
+      *) args+=("$a") ;;
+    esac
+  done
+  exec "${args[@]}"
+fi
+exec flatpak run "$APP" "$url"

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Pair, trust and connect Xbox controllers over Bluetooth (xpadneo handles them after).
+set -u
+SCAN_SECS=${SCAN_SECS:-40}
+
+cat <<'EOF'
+=== Xbox controller Bluetooth pairing ===
+1. Turn the controller on (press the Xbox button).
+2. Hold the small PAIR button on top until the Xbox logo flashes rapidly.
+Scanning…
+EOF
+
+bluetoothctl power on >/dev/null
+bluetoothctl pairable on >/dev/null
+bluetoothctl --timeout "$SCAN_SECS" scan on >/dev/null 2>&1 &
+scan=$!
+
+paired_any=0
+end=$(( $(date +%s) + SCAN_SECS ))
+while (( $(date +%s) < end )); do
+  while read -r _ mac name; do
+    [[ $name =~ [Xx]box ]] || continue
+    bluetoothctl info "$mac" | grep -q 'Paired: yes' && continue
+    echo "Found: $name ($mac) – pairing…"
+    if bluetoothctl --agent NoInputNoOutput pair "$mac" && bluetoothctl trust "$mac" && bluetoothctl connect "$mac"; then
+      echo "✔ $name paired and trusted. It will reconnect automatically from now on."
+      paired_any=1
+    else
+      echo "✘ Pairing $mac failed – put the pad back in pairing mode; retrying…"
+    fi
+  done < <(bluetoothctl devices)
+  (( paired_any )) && break
+  sleep 2
+done
+kill "$scan" 2>/dev/null; bluetoothctl scan off >/dev/null 2>&1
+
+(( paired_any )) || echo "No new Xbox controller found. Tip: update the pad's firmware (Xbox Accessories app) if it never shows up."
+echo; echo "Paired devices:"; bluetoothctl devices Paired
+read -r -t 15 -p "Press Enter (or wait) to return…" _ || true

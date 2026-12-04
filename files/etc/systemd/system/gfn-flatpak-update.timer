@@ -1,0 +1,10 @@
+[Unit]
+Description=Update Flatpaks shortly after boot and twice a day
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=12h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

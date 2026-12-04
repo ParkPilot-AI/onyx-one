@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+# Onyx One installer – runs automatically on tty1 of the live ISO.
+# Asks a handful of questions, then installs Arch Linux + the appliance unattended.
+# Alt+F2 gives a second console; watch progress with: tail -f /tmp/onyx-install.log
+set -uo pipefail
+
+SRC=/opt/onyx-one
+LOG=/tmp/onyx-install.log
+MNT=/mnt
+RELEASE=$(cat /etc/onyx-release 2>/dev/null || echo dev)
+BT=(--backtitle "Onyx One installer $RELEASE")
+
+# dialog wrapper: result on stdout, UI on the terminal
+d()    { dialog "${BT[@]}" "$@" 3>&1 1>&2 2>&3; }
+msg()  { dialog "${BT[@]}" --title "$1" --msgbox "$2" 14 72; }
+fail() { msg "Installation failed" "$1\n\nThe full log is in $LOG.\nYou are being dropped to a shell; run 'onyx-install' to start again."; clear; exit 1; }
+run()  { printf '+ %s\n' "$*" >>"$LOG"; "$@" >>"$LOG" 2>&1; }
+net_ok() { curl -fsS --max-time 6 -o /dev/null https://archlinux.org; }
+
+UEFI=0; [[ -d /sys/firmware/efi/efivars ]] && UEFI=1
+WIFI_SSID="" WIFI_PSK=""
+
+# ---------------------------------------------------------------- welcome
+d --title "Welcome" --yes-label "Install" --no-label "Shell" --yesno \
+"This installs Onyx One: a dedicated GeForce NOW console built on Arch Linux.
+
+You will need:
+ • a keyboard (for this installer and the first sign-in)
+ • an internet connection (packages download during install)
+ • a disk that will be COMPLETELY ERASED
+
+Boot mode detected: $([[ $UEFI == 1 ]] && echo UEFI || echo 'Legacy BIOS')" 16 72 || { clear; exit 0; }
+
+# ---------------------------------------------------------------- network
+wifi_connect() {
+  local devs=() dev nets=() items=() ssid
+  for i in /sys/class/net/*; do [[ -d $i/wireless ]] && devs+=("${i##*/}"); done
+  (( ${#devs[@]} )) || { msg "Wi-Fi" "No Wi-Fi adapter found. Plug in Ethernet and choose Retry."; return; }
+  dev=${devs[0]}
+  dialog "${BT[@]}" --infobox "Scanning for networks on $dev…" 5 50
+  iwctl station "$dev" scan >/dev/null 2>&1; sleep 4
+  mapfile -t nets < <(iwctl station "$dev" get-networks 2>/dev/null \
+    | sed 's/\x1b\[[0-9;]*m//g' | tail -n +5 | sed -E 's/^[[:space:]>]*//; s/[[:space:]]+(psk|open|8021x|wep)[[:space:]].*$//' \
+    | grep -v '^[[:space:]]*$' | sort -u)
+  for n in "${nets[@]}"; do items+=("$n" ""); done
+  items+=("[other]" "Type a hidden network name")
+  ssid=$(d --title "Wi-Fi" --menu "Choose a network" 20 60 12 "${items[@]}") || return
+  [[ $ssid == "[other]" ]] && { ssid=$(d --inputbox "Network name (SSID)" 8 50) || return; }
+  WIFI_PSK=$(d --insecure --passwordbox "Passphrase for \"$ssid\" (leave empty if open)" 9 60) || return
+  dialog "${BT[@]}" --infobox "Connecting to $ssid…" 5 50
+  if [[ -n $WIFI_PSK ]]; then
+    iwctl --passphrase "$WIFI_PSK" station "$dev" connect "$ssid" >>"$LOG" 2>&1
+  else
+    iwctl station "$dev" connect "$ssid" >>"$LOG" 2>&1
+  fi
+  WIFI_SSID=$ssid
+  sleep 6
+}
+
+until net_ok; do
+  c=$(d --title "Network" --menu "No internet connection detected." 12 60 3 \
+        wifi "Connect to Wi-Fi" retry "Retry (Ethernet / already connected)" shell "Open a shell") || c=shell
+  case $c in
+    wifi)  wifi_connect ;;
+    shell) clear; exit 1 ;;
+  esac
+done
+
+# ---------------------------------------------------------------- disk
+bootdev=$(findmnt -no SOURCE /run/archiso/bootmnt 2>/dev/null || true)
+bootdisk=""; [[ -n $bootdev ]] && bootdisk=/dev/$(lsblk -no PKNAME "$bootdev" 2>/dev/null | head -1)
+items=()
+while read -r name type ro size model; do
+  [[ $type == disk && $ro == 0 && $name != "$bootdisk" ]] || continue
+  items+=("$name" "$size ${model:-unknown}")
+done < <(lsblk -dnpo NAME,TYPE,RO,SIZE,MODEL)
+(( ${#items[@]} )) || fail "No installable disk found."
+DISK=$(d --title "Target disk" --menu "Choose the disk to install to.\nEVERYTHING on it will be erased." 18 72 8 "${items[@]}") || { clear; exit 1; }
+
+# ---------------------------------------------------------------- GPU
+detected=$(lspci | grep -Ei 'vga|3d controller|display' | sed 's/^[0-9a-f:.]* //' || true)
+auto=$(bash -c "source $SRC/phases/lib.sh; detect_gpu" 2>/dev/null || echo unknown)
+[[ $auto == unknown ]] && auto=intel
+GPU=$(d --title "Graphics" --default-item "$auto" --menu \
+"Detected:\n$detected\n\nSuggested: $auto. With more than one GPU, pick the one your TV/monitor is plugged into." 22 76 4 \
+  amd           "AMD Radeon (Mesa RADV)" \
+  intel         "Intel graphics, 6th-gen Core or newer (Mesa ANV)" \
+  nvidia        "NVIDIA GTX 16xx / RTX 20xx and newer (nvidia-open)" \
+  nvidia-legacy "NVIDIA GTX 9xx / 10xx (580xx driver from AUR)") || { clear; exit 1; }
+
+# ---------------------------------------------------------------- controllers
+CTRL=$(d --title "Controllers" --menu "Bluetooth Xbox controllers are always supported (xpadneo).\nHow will you connect controllers over USB?" 14 76 2 \
+  xpad "USB cable only (built-in kernel driver)" \
+  xone "Xbox Wireless Adapter dongle and/or USB cable (xone)") || { clear; exit 1; }
+
+# ---------------------------------------------------------------- identity
+HOSTNAME_=$(d --inputbox "Device name (hostname)" 8 50 onyx-one) || { clear; exit 1; }
+while :; do
+  USERNAME=$(d --inputbox "Console user name" 8 50 gamer) || { clear; exit 1; }
+  [[ $USERNAME =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] && break
+  msg "User name" "Use lowercase letters, digits, - or _, starting with a letter."
+done
+while :; do
+  PW1=$(d --insecure --passwordbox "Password for $USERNAME\n(used for maintenance/sudo – the console logs in automatically)" 10 60) || { clear; exit 1; }
+  PW2=$(d --insecure --passwordbox "Repeat the password" 8 60) || { clear; exit 1; }
+  [[ -n $PW1 && $PW1 == "$PW2" ]] && break
+  msg "Password" "Passwords were empty or did not match."
+done
+while :; do
+  TZ_=$(d --inputbox "Time zone (e.g. Europe/London, America/New_York, UTC)" 8 60 UTC) || { clear; exit 1; }
+  [[ -f /usr/share/zoneinfo/$TZ_ ]] && break
+  msg "Time zone" "Unknown time zone: $TZ_"
+done
+while :; do
+  KEYMAP=$(d --inputbox "Console keyboard layout (e.g. us, uk, de, fr)" 8 60 us) || { clear; exit 1; }
+  localectl list-keymaps 2>/dev/null | grep -qx "$KEYMAP" && break
+  msg "Keyboard" "Unknown keymap: $KEYMAP"
+done
+loadkeys "$KEYMAP" 2>/dev/null || true
+
+# ---------------------------------------------------------------- confirm
+d --title "Ready to install" --defaultno --yes-label "Erase & install" --no-label "Cancel" --yesno \
+"Disk:        $DISK  (ALL DATA WILL BE ERASED)
+Boot mode:   $([[ $UEFI == 1 ]] && echo UEFI || echo BIOS)
+Graphics:    $GPU
+Controllers: $CTRL + Bluetooth
+Device name: $HOSTNAME_
+User:        $USERNAME
+Time zone:   $TZ_
+Keyboard:    $KEYMAP
+
+Installation takes 15–40 minutes depending on your connection
+(controller drivers are compiled on this machine)." 20 72 || { clear; exit 1; }
+
+# ---------------------------------------------------------------- install
+gauge() { printf 'XXX\n%s\n%s\nXXX\n' "$1" "$2"; }
+partname() { [[ $DISK =~ [0-9]$ ]] && echo "${DISK}p$1" || echo "${DISK}$1"; }
+
+install_all() {
+  set -e
+  : >"$LOG"
+  gauge 2 "Partitioning $DISK…"
+  umount -R "$MNT" 2>/dev/null || true
+  run wipefs -af "$DISK"
+  run sgdisk --zap-all "$DISK"
+  if [[ $UEFI == 1 ]]; then
+    run sgdisk -n1:0:+1G -t1:ef00 -c1:EFI -n2:0:0 -t2:8304 -c2:onyx-root "$DISK"
+  else
+    run sgdisk -n1:0:+1M -t1:ef02 -c1:bios -n2:0:0 -t2:8304 -c2:onyx-root "$DISK"
+  fi
+  run partprobe "$DISK"; udevadm settle; sleep 1
+  ROOT_PART=$(partname 2)
+  run mkfs.ext4 -F -L onyx-root "$ROOT_PART"
+  run mount "$ROOT_PART" "$MNT"
+  if [[ $UEFI == 1 ]]; then
+    run mkfs.fat -F32 -n EFI "$(partname 1)"
+    run mount --mkdir -o umask=0077 "$(partname 1)" "$MNT/boot"
+  fi
+
+  gauge 8 "Downloading and installing the base system…"
+  pkgs=(base linux linux-firmware sudo networkmanager git e2fsprogs dosfstools)
+  grep -q GenuineIntel /proc/cpuinfo && pkgs+=(intel-ucode)
+  grep -q AuthenticAMD /proc/cpuinfo && pkgs+=(amd-ucode)
+  [[ $UEFI == 1 ]] || pkgs+=(grub)
+  run pacstrap -K "$MNT" "${pkgs[@]}"
+  genfstab -U "$MNT" >>"$MNT/etc/fstab"
+
+  gauge 30 "Configuring the system…"
+  ln -sf "/usr/share/zoneinfo/$TZ_" "$MNT/etc/localtime"
+  run arch-chroot "$MNT" hwclock --systohc
+  sed -i 's/^#\(en_US.UTF-8 UTF-8\)/\1/' "$MNT/etc/locale.gen"
+  run arch-chroot "$MNT" locale-gen
+  echo LANG=en_US.UTF-8 >"$MNT/etc/locale.conf"
+  echo "KEYMAP=$KEYMAP" >"$MNT/etc/vconsole.conf"
+  echo "$HOSTNAME_" >"$MNT/etc/hostname"
+  printf '127.0.0.1 localhost\n::1 localhost\n127.0.1.1 %s\n' "$HOSTNAME_" >"$MNT/etc/hosts"
+  run arch-chroot "$MNT" useradd -m -G wheel,video,input,audio -s /bin/bash "$USERNAME"
+  printf '%s:%s\n' "$USERNAME" "$PW1" | arch-chroot "$MNT" chpasswd
+  run arch-chroot "$MNT" passwd -l root
+  run arch-chroot "$MNT" systemctl enable NetworkManager.service
+
+  if [[ -n $WIFI_SSID ]]; then   # carry the Wi-Fi network over to the installed system
+    f="$MNT/etc/NetworkManager/system-connections/onyx-wifi.nmconnection"
+    mkdir -p "${f%/*}"
+    {
+      printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\n\n' "$WIFI_SSID" "$WIFI_SSID"
+      [[ -n $WIFI_PSK ]] && printf '[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n' "$WIFI_PSK"
+      printf '[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n'
+    } >"$f"
+    chmod 600 "$f"
+  fi
+
+  gauge 35 "Installing Onyx One (drivers, controllers, GeForce NOW)…\n\nThis is the long step: controller drivers are compiled here.\nAlt+F2 → 'tail -f $LOG' shows live progress."
+  rm -rf "$MNT/opt/onyx-one"; mkdir -p "$MNT/opt"
+  cp -r "$SRC" "$MNT/opt/onyx-one"
+  conf="$MNT/opt/onyx-one/gfn.conf"
+  sed -i -E "s|^GFN_USER=.*|GFN_USER=\"$USERNAME\"|; s|^GPU_VENDOR=.*|GPU_VENDOR=\"$GPU\"|; s|^CONTROLLER_PROFILE=.*|CONTROLLER_PROFILE=\"$CTRL\"|" "$conf"
+  run arch-chroot "$MNT" bash /opt/onyx-one/install.sh </dev/null
+
+  gauge 90 "Installing the boot loader…"
+  root_uuid=$(blkid -s UUID -o value "$ROOT_PART")
+  cmdline="root=UUID=$root_uuid rw quiet loglevel=3 vt.global_cursor_default=0"
+  if [[ $UEFI == 1 ]]; then
+    run arch-chroot "$MNT" bootctl install
+    mkdir -p "$MNT/boot/loader/entries"
+    printf 'default onyx.conf\ntimeout 0\nconsole-mode max\neditor no\n' >"$MNT/boot/loader/loader.conf"
+    printf 'title   Onyx One\nlinux   /vmlinuz-linux\ninitrd  /initramfs-linux.img\noptions %s\n' "$cmdline" >"$MNT/boot/loader/entries/onyx.conf"
+    printf 'title   Onyx One (fallback)\nlinux   /vmlinuz-linux\ninitrd  /initramfs-linux-fallback.img\noptions root=UUID=%s rw\n' "$root_uuid" >"$MNT/boot/loader/entries/onyx-fallback.conf"
+    run arch-chroot "$MNT" systemctl enable systemd-boot-update.service
+  else
+    run arch-chroot "$MNT" grub-install --target=i386-pc "$DISK"
+    sed -i -E "s|^GRUB_TIMEOUT=.*|GRUB_TIMEOUT=1|; s|^GRUB_CMDLINE_LINUX_DEFAULT=.*|GRUB_CMDLINE_LINUX_DEFAULT=\"quiet loglevel=3 vt.global_cursor_default=0\"|" "$MNT/etc/default/grub"
+    run arch-chroot "$MNT" grub-mkconfig -o /boot/grub/grub.cfg
+  fi
+
+  gauge 98 "Finishing…"
+  cp "$LOG" "$MNT/var/log/onyx-install.log"
+  sync
+  gauge 100 "Done."
+}
+
+{ ( install_all ); echo $? >/tmp/onyx-rc; } | dialog "${BT[@]}" --title "Installing" --gauge "Starting…" 12 76 0
+rc=$(cat /tmp/onyx-rc 2>/dev/null || echo 1)
+[[ $rc == 0 ]] || fail "A step failed (exit code $rc). Last lines of the log:\n\n$(tail -n 6 "$LOG" | cut -c1-68)"
+
+umount -R "$MNT" 2>/dev/null || true
+msg "Installation complete" "Onyx One is installed.\n\nRemove the USB stick, then press Enter to reboot.\nOn first boot it finishes installing GeForce NOW (needs internet), then starts it automatically."
+reboot

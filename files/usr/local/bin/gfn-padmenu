@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""gfn-padmenu – controller-only escape hatch for the GeForce NOW appliance.
+
+* Hold View + Menu (the two small centre buttons) for 1.5 s on any controller
+  -> opens gfn-powermenu.
+* While the menu is open ($XDG_RUNTIME_DIR/gfn-menu-open exists), the D-pad /
+  left stick, A and B are mirrored as Up/Down/Left/Right, Enter and Escape via
+  uinput so fuzzel can be driven without a keyboard.
+
+Reads evdev passively (no grab), so GeForce NOW still receives every input.
+Handles hotplug by rescanning /dev/input every few seconds.
+"""
+import os
+import select
+import subprocess
+import time
+
+import evdev
+from evdev import UInput
+from evdev import ecodes as e
+
+RUN = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+MENU_FLAG = os.path.join(RUN, "gfn-menu-open")
+MENU_CMD = ["/usr/local/bin/gfn-powermenu"]
+CHORD = {e.BTN_SELECT, e.BTN_START}  # View + Menu
+HOLD_SECS = 1.5
+RESCAN_SECS = 3.0
+UINPUT_NAME = "gfn-padmenu-keys"
+STICK_DEADZONE = 0.6  # fraction of axis range before a stick push counts
+
+BUTTON_KEYS = {
+    e.BTN_SOUTH: e.KEY_ENTER,  # A
+    e.BTN_EAST: e.KEY_ESC,     # B
+    e.BTN_DPAD_UP: e.KEY_UP,
+    e.BTN_DPAD_DOWN: e.KEY_DOWN,
+    e.BTN_DPAD_LEFT: e.KEY_LEFT,
+    e.BTN_DPAD_RIGHT: e.KEY_RIGHT,
+}
+
+
+class Pad:
+    def __init__(self, dev):
+        self.dev = dev
+        self.pressed = set()
+        self.chord_since = None
+        self.fired = False
+        self.axis_state = {}  # axis -> -1/0/1 (for stick/hat edge detection)
+        self.ranges = {}
+        for code, info in dev.capabilities().get(e.EV_ABS, []):
+            self.ranges[code] = (info.min, info.max)
+
+
+def is_gamepad(dev):
+    keys = dev.capabilities().get(e.EV_KEY, [])
+    return e.BTN_SOUTH in keys and dev.name != UINPUT_NAME
+
+
+def scan(pads):
+    for path in evdev.list_devices():
+        if path in pads:
+            continue
+        try:
+            dev = evdev.InputDevice(path)
+        except OSError:
+            continue
+        if is_gamepad(dev):
+            pads[path] = Pad(dev)
+        else:
+            dev.close()
+
+
+def make_uinput():
+    try:
+        return UInput({e.EV_KEY: list(set(BUTTON_KEYS.values()))}, name=UINPUT_NAME)
+    except Exception:  # no /dev/uinput access: chord still works, nav doesn't
+        return None
+
+
+def tap(ui, key):
+    if ui is None:
+        return
+    ui.write(e.EV_KEY, key, 1)
+    ui.syn()
+    ui.write(e.EV_KEY, key, 0)
+    ui.syn()
+
+
+def axis_dir(pad, code, value):
+    lo, hi = pad.ranges.get(code, (-1, 1))
+    if code in (e.ABS_HAT0X, e.ABS_HAT0Y):
+        return max(-1, min(1, value))
+    mid = (lo + hi) / 2.0
+    half = (hi - lo) / 2.0 or 1
+    norm = (value - mid) / half
+    return -1 if norm < -STICK_DEADZONE else (1 if norm > STICK_DEADZONE else 0)
+
+
+AXIS_KEYS = {
+    e.ABS_HAT0X: (e.KEY_LEFT, e.KEY_RIGHT),
+    e.ABS_HAT0Y: (e.KEY_UP, e.KEY_DOWN),
+    e.ABS_X: (e.KEY_LEFT, e.KEY_RIGHT),
+    e.ABS_Y: (e.KEY_UP, e.KEY_DOWN),
+}
+
+
+def main():
+    pads = {}
+    ui = make_uinput()
+    last_scan = 0.0
+    while True:
+        now = time.monotonic()
+        if now - last_scan > RESCAN_SECS:
+            scan(pads)
+            last_scan = now
+
+        fds = {p.dev.fd: path for path, p in pads.items()}
+        if fds:
+            r, _, _ = select.select(list(fds), [], [], 0.1)
+        else:
+            time.sleep(0.5)
+            r = []
+        menu_open = os.path.exists(MENU_FLAG)
+
+        for fd in r:
+            path = fds[fd]
+            pad = pads[path]
+            try:
+                events = list(pad.dev.read())
+            except OSError:  # unplugged / BT disconnect
+                pad.dev.close()
+                del pads[path]
+                continue
+            for ev in events:
+                if ev.type == e.EV_KEY:
+                    if ev.value:
+                        pad.pressed.add(ev.code)
+                    else:
+                        pad.pressed.discard(ev.code)
+                    if menu_open and ev.value == 1 and ev.code in BUTTON_KEYS:
+                        tap(ui, BUTTON_KEYS[ev.code])
+                elif ev.type == e.EV_ABS and menu_open and ev.code in AXIS_KEYS:
+                    d = axis_dir(pad, ev.code, ev.value)
+                    if d != pad.axis_state.get(ev.code, 0) and d != 0:
+                        neg, pos = AXIS_KEYS[ev.code]
+                        tap(ui, neg if d < 0 else pos)
+                    pad.axis_state[ev.code] = d
+
+        # Chord detection (per pad)
+        now = time.monotonic()
+        for pad in pads.values():
+            if CHORD <= pad.pressed:
+                if pad.chord_since is None:
+                    pad.chord_since, pad.fired = now, False
+                elif not pad.fired and now - pad.chord_since >= HOLD_SECS:
+                    pad.fired = True
+                    if not os.path.exists(MENU_FLAG):
+                        subprocess.Popen(MENU_CMD, start_new_session=True)
+            else:
+                pad.chord_since = None
+
+
+if __name__ == "__main__":
+    main()

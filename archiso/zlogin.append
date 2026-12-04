@@ -1,0 +1,5 @@
+
+# --- Onyx One: start the installer automatically on the first console ---
+if [[ $(tty) == /dev/tty1 && -z ${ONYX_NO_INSTALLER:-} ]]; then
+    onyx-install
+fi

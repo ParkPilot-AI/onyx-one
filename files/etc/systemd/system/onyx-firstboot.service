@@ -1,0 +1,15 @@
+[Unit]
+Description=Onyx One first-boot setup (GeForce NOW + GPU runtime)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/onyx/firstboot.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/onyx-firstboot
+RemainAfterExit=yes
+TimeoutStartSec=infinity
+StandardOutput=journal
+
+[Install]
+WantedBy=multi-user.target

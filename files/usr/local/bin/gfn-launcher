@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Watchdog: keep GeForce NOW running fullscreen. Relaunches on exit/crash; after
+# repeated fast crashes it shows the fallback/power menu instead of looping.
+set -u
+# shellcheck source=/dev/null
+source /etc/gfn-appliance/gfn.conf
+APP=com.nvidia.geforcenow
+state="${XDG_STATE_HOME:-$HOME/.local/state}/gfn"
+mkdir -p "$state"
+log="$state/launcher.log"
+
+# Single instance per session.
+exec 8>"${XDG_RUNTIME_DIR:-/tmp}/gfn-launcher.lock"
+flock -n 8 || exit 0
+
+# Pre-approve the browser for GeForce NOW's OpenURI requests so the portal never
+# shows an app chooser (count 3 >= threshold 3 => "remembered choice").
+for m in x-scheme-handler/http x-scheme-handler/https text/html; do
+  flatpak permission-set desktop-used-apps "$m" "$APP" gfn-auth-browser 3 3 >/dev/null 2>&1 || true
+done
+
+running() { flatpak ps --columns=application 2>/dev/null | grep -qx "$APP"; }
+
+# Fresh install: show first-boot progress until GeForce NOW is installed.
+if [[ ! -e /var/lib/onyx/firstboot.done ]] || ! flatpak info "$APP" &>/dev/null; then
+  foot --app-id gfn-term sh -c 'printf "\n  Onyx One is finishing setup – installing GeForce NOW.\n  This needs an internet connection (Super+Esc → Network settings).\n\n"; exec journalctl -f -n 40 -o cat -u onyx-firstboot.service' &
+  progress=$!
+  until [[ -e /var/lib/onyx/firstboot.done ]] && flatpak info "$APP" &>/dev/null; do sleep 3; done
+  kill "$progress" 2>/dev/null
+  swaymsg -q 'workspace number 1'
+fi
+
+quick=0
+while :; do
+  # The power menu can pause relaunching (e.g. while pairing or in a terminal).
+  while [[ -e "${XDG_RUNTIME_DIR:-/tmp}/gfn-hold" ]]; do sleep 1; done
+
+  start=$(date +%s)
+  echo "$(date -Is) launching $APP" >>"$log"
+  flatpak run "$APP" >>"$log" 2>&1
+  rc=$?
+  # The app may hand off to an existing instance; wait until it's really gone.
+  while running; do sleep 1; done
+  dur=$(( $(date +%s) - start ))
+  echo "$(date -Is) exited rc=$rc after ${dur}s" >>"$log"
+
+  if (( dur < GFN_CRASH_WINDOW )); then quick=$((quick + 1)); else quick=0; fi
+  if (( quick >= GFN_MAX_QUICK_CRASHES )); then
+    quick=0
+    echo "$(date -Is) crash loop detected – opening fallback menu" >>"$log"
+    /usr/local/bin/gfn-powermenu --crashed
+  fi
+  sleep "$GFN_RELAUNCH_DELAY"
+done

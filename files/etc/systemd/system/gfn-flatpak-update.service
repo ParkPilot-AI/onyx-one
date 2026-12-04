@@ -1,0 +1,13 @@
+[Unit]
+Description=Update Flatpaks (GeForce NOW + matching GPU GL/Vulkan runtime extension)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Also installs org.freedesktop.Platform.GL.nvidia-<ver> once the nvidia module is loaded,
+# keeping the sandbox's userspace driver in lock-step with the host kernel driver.
+ExecStart=/usr/bin/flatpak update -y --noninteractive
+ExecStart=/usr/bin/flatpak uninstall -y --noninteractive --unused
+Nice=10
+IOSchedulingClass=idle

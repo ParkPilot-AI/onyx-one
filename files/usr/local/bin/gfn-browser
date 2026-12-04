@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Default http(s) handler for the appliance. xdg-desktop-portal's OpenURI calls
+# this when GeForce NOW (or Steam/Xbox/Epic linking) asks to open a sign-in page.
+#  - fullscreen Firefox kiosk on its own sway workspace ("auth")
+#  - isolated, persistent profile (cookies survive => fewer re-logins)
+#  - closes itself when the callback fires / success page shows / timeout
+#  - then returns focus to GeForce NOW on workspace 1
+set -u
+# shellcheck source=/dev/null
+source /etc/gfn-appliance/gfn.conf
+url=${1:-about:blank}
+APP_ID=gfn-auth
+run="${XDG_RUNTIME_DIR:-/tmp}"
+profile="${XDG_DATA_HOME:-$HOME/.local/share}/gfn-auth/firefox-profile"
+mkdir -p "$profile"
+done_flag="$run/gfn-auth-done"
+
+ff() { firefox --kiosk --name "$APP_ID" --profile "$profile" "$@"; }
+
+# Already open? Hand the URL to the running instance (Firefox remoting) and leave.
+exec 9>"$run/gfn-browser.lock"
+if ! flock -n 9; then
+  ff "$url" 9>&- &
+  exit 0
+fi
+
+rm -f "$done_flag"
+ff "$url" 9>&- &
+pid=$!
+
+shopt -s nocasematch
+deadline=$(( $(date +%s) + GFN_AUTH_TIMEOUT ))
+while kill -0 "$pid" 2>/dev/null; do
+  sleep 1
+  reason=""
+  if [[ -e $done_flag ]]; then
+    reason="callback"
+  elif (( $(date +%s) > deadline )); then
+    reason="timeout"
+  else
+    title=$(swaymsg -t get_tree 2>/dev/null \
+      | jq -r --arg a "$APP_ID" '.. | objects | select(.app_id? == $a) | .name // empty' | head -n1)
+    [[ -n $title && $title =~ $GFN_AUTH_SUCCESS_RE ]] && reason="success page: $title"
+  fi
+  if [[ -n $reason ]]; then
+    sleep 2   # let the page finish any redirect / cookie write
+    kill "$pid" 2>/dev/null
+    break
+  fi
+done
+wait "$pid" 2>/dev/null
+rm -f "$done_flag"
+
+# Return to the game.
+swaymsg -q 'workspace number 1'
+swaymsg -q '[app_id="(?i)geforce"] focus' 2>/dev/null || swaymsg -q '[class="(?i)geforce"] focus' 2>/dev/null || true

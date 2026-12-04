@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Fallback / maintenance menu. Opened by: Super+Esc, Ctrl+Alt+Del, holding
+# View+Menu on a controller for 1.5 s (gfn-padmenu), or by gfn-launcher after a crash loop.
+# D-pad/A/B drive the menu while it is open (gfn-padmenu translates them to keys).
+set -u
+APP=com.nvidia.geforcenow
+run="${XDG_RUNTIME_DIR:-/tmp}"
+exec 7>"$run/gfn-menu.lock"
+flock -n 7 || exit 0
+
+prompt="GeForce NOW appliance › "
+[[ ${1:-} == --crashed ]] && prompt="GeForce NOW keeps closing › "
+
+flag="$run/gfn-menu-open"
+touch "$flag"
+trap 'rm -f "$flag"' EXIT
+
+# Move to an empty workspace so the menu is never hidden behind a fullscreen window.
+swaymsg -q 'workspace menu'
+
+pick() { # pick <prompt> <lines…>
+  local p=$1; shift
+  printf '%s\n' "$@" | fuzzel --config /etc/gfn-appliance/fuzzel.ini --dmenu \
+    --prompt "$p" --lines "$#" 2>/dev/null
+}
+
+back_to_game() { swaymsg -q 'workspace number 1'; swaymsg -q '[app_id="(?i)geforce"] focus' 2>/dev/null || true; }
+term()  { rm -f "$flag"; swaymsg -q 'workspace tools'; foot --app-id gfn-term "$@"; }
+
+choice=$(pick "$prompt" \
+  "Return to GeForce NOW" \
+  "Restart GeForce NOW" \
+  "Close sign-in browser" \
+  "Pair Xbox controller (Bluetooth)" \
+  "Audio output" \
+  "Network settings" \
+  "Terminal" \
+  "Restart session" \
+  "Reboot" \
+  "Power off")
+
+case $choice in
+  "Restart GeForce NOW")
+    flatpak kill "$APP" 2>/dev/null   # gfn-launcher relaunches it
+    back_to_game ;;
+  "Close sign-in browser")
+    touch "$run/gfn-auth-done"         # gfn-browser closes and refocuses the app
+    back_to_game ;;
+  "Pair Xbox controller (Bluetooth)")
+    touch "$run/gfn-hold"; term /usr/local/bin/gfn-btpair; rm -f "$run/gfn-hold"; back_to_game ;;
+  "Audio output")
+    mapfile -t sinks < <(pactl -f json list sinks 2>/dev/null | jq -r '.[] | "\(.description)\t\(.name)"')
+    if (( ${#sinks[@]} )); then
+      sel=$(pick "Audio output › " "${sinks[@]%%$'\t'*}")
+      for s in "${sinks[@]}"; do
+        [[ ${s%%$'\t'*} == "$sel" ]] && pactl set-default-sink "${s#*$'\t'}"
+      done
+    fi
+    back_to_game ;;
+  "Network settings")
+    touch "$run/gfn-hold"; term nmtui; rm -f "$run/gfn-hold"; back_to_game ;;
+  "Terminal")
+    touch "$run/gfn-hold"; term; rm -f "$run/gfn-hold"; back_to_game ;;
+  "Restart session")
+    systemctl restart greetd.service ;;   # allowed by /etc/polkit-1/rules.d/50-gfn.rules
+  "Reboot")    systemctl reboot ;;
+  "Power off") systemctl poweroff ;;
+  *) back_to_game ;;                     # "Return…" or Esc/B
+esac

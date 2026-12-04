@@ -1,0 +1,9 @@
+# Added on top of archiso's "releng" package list for the Onyx One installer.
+dialog
+pciutils
+gptfdisk
+arch-install-scripts
+dosfstools
+e2fsprogs
+iwd
+curl

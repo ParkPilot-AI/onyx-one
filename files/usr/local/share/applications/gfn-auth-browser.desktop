@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Sign-in browser
+Comment=Fullscreen browser used for GeForce NOW / Steam / Xbox / Epic sign-in
+Exec=/usr/local/bin/gfn-browser %u
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;
+Categories=Network;WebBrowser;

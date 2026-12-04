@@ -1,0 +1,11 @@
+// GeForce NOW appliance: let the kiosk user restart its own session (greetd)
+// from the controller menu without a password. Reboot/power-off for the active
+// local session is already allowed by systemd-logind's default polkit policy.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "greetd.service" &&
+        action.lookup("verb") == "restart" &&
+        subject.user == "@GFN_USER@") {
+        return polkit.Result.YES;
+    }
+});

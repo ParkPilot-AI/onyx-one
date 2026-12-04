@@ -1,0 +1,14 @@
+# greetd – boot straight into the GeForce NOW kiosk.
+[terminal]
+vt = 1
+
+# Runs ONCE per greetd start: password-less auto-login into the sway kiosk.
+# "Restart session" in the menu restarts greetd, which runs this again.
+[initial_session]
+command = "/usr/local/bin/gfn-session"
+user = "@GFN_USER@"
+
+# Fallback if the session is exited (Ctrl+Alt+Backspace): password login via tuigreet.
+[default_session]
+command = "tuigreet --time --remember --asterisks --greeting 'GeForce NOW appliance – maintenance login' --cmd /usr/local/bin/gfn-session"
+user = "greeter"

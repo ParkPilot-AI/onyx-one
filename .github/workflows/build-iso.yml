@@ -1,0 +1,91 @@
+name: Build ISO
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed to create releases on tag pushes
+
+concurrency:
+  group: iso-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: ShellCheck
+        run: |
+          shellcheck -x -S warning install.sh phases/*.sh archiso/build.sh \
+            archiso/airootfs/usr/local/bin/onyx-install \
+            files/usr/local/bin/onyx-firstboot \
+            files/usr/local/bin/gfn-{session,launcher,browser,callback,powermenu,btpair}
+      - name: Python syntax
+        run: python3 -m py_compile files/usr/local/bin/gfn-padmenu
+
+  iso:
+    needs: lint
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: archlinux:latest
+      options: --privileged
+    steps:
+      - name: Install archiso
+        run: pacman -Syu --noconfirm --needed archiso git
+
+      - uses: actions/checkout@v5
+
+      - name: Work out version
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then v="$GITHUB_REF_NAME"
+          else v="dev-$(date +%Y%m%d)-${GITHUB_SHA::7}"; fi
+          echo "version=$v" >>"$GITHUB_OUTPUT"
+
+      - name: Build ISO
+        run: bash archiso/build.sh "${{ steps.ver.outputs.version }}"
+
+      - name: Check size (GitHub release assets must be < 2 GiB)
+        run: |
+          size=$(stat -c %s out/*.iso)
+          echo "ISO size: $((size / 1048576)) MiB"
+          (( size < 2147483648 ))
+
+      - name: Upload test build
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: onyx-one-${{ steps.ver.outputs.version }}
+          path: out/*
+          retention-days: 5
+          compression-level: 0
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/*.iso
+            out/*.sha256
+          generate_release_notes: true
+          body: |
+            ## Onyx One ${{ steps.ver.outputs.version }}
+
+            1. Download the `.iso` and check it: `sha256sum -c onyx-one-*.iso.sha256`
+            2. Write it to a USB stick (balenaEtcher, Rufus in DD mode, or `dd`)
+            3. Boot the target PC from the stick; the installer starts on its own
+            4. On first boot it installs GeForce NOW from NVIDIA's Flatpak repo (internet needed), then launches it
+
+            Unofficial community project, not affiliated with NVIDIA or Microsoft.
+            GeForce NOW and controller firmware are downloaded from their vendors on your machine and are not included in this ISO.

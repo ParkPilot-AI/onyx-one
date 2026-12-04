@@ -1,0 +1,15 @@
+# GeForce NOW appliance – controller permissions.
+# Numbered < 73 so systemd's 73-seat-late.rules turns TAG "uaccess" into an ACL
+# for whoever owns the active seat (the auto-logged-in kiosk user). This works
+# on hotplug and at boot, without making devices world-readable.
+
+# Treat every Microsoft (045e) input device that exposes gamepad buttons as a joystick.
+SUBSYSTEM=="input", ATTRS{idVendor}=="045e", ENV{ID_INPUT_JOYSTICK}="1", TAG+="uaccess"
+
+# hidraw nodes for Xbox pads over USB (xpad/xone/dongle) – SDL's HIDAPI path.
+KERNEL=="hidraw*", ATTRS{idVendor}=="045e", TAG+="uaccess"
+# hidraw nodes for Xbox pads over Bluetooth (xpadneo); vendor sits in the HID id.
+KERNEL=="hidraw*", KERNELS=="*:045E:*", TAG+="uaccess"
+
+# uinput – lets gfn-padmenu turn the D-pad into arrow keys while the menu is open.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
