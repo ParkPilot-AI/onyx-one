@@ -28,6 +28,12 @@ until flatpak info "$APP" &>/dev/null; do
   sleep $(( attempt < 6 ? attempt * 10 : 60 ))
 done
 
+say "Installing Moonlight and Steam Link (home streaming)…"
+for extra in com.moonlight_stream.Moonlight com.valvesoftware.SteamLink; do
+  flatpak info "$extra" &>/dev/null || flatpak install -y --noninteractive flathub "$extra" || say "$extra failed (retry later from a terminal)"
+  flatpak override --device=all "$extra" 2>/dev/null || true
+done
+
 say "Updating runtimes and GPU driver extension…"
 flatpak update -y --noninteractive || say "flatpak update failed (the update timer will retry)"
 

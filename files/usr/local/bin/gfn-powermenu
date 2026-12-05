@@ -24,12 +24,24 @@ pick() { # pick <prompt> <lines…>
     --prompt "$p" --lines "$#" 2>/dev/null
 }
 
-back_to_game() { swaymsg -q 'workspace number 1'; swaymsg -q '[app_id="(?i)geforce"] focus' 2>/dev/null || true; }
+# Back to whatever is running (play workspace), else the hub / GeForce NOW on workspace 1.
+back_to_game() {
+  if swaymsg -t get_workspaces -r | jq -e '.[] | select(.name == "play" and (.representation // "") != "")' >/dev/null 2>&1; then
+    swaymsg -q 'workspace play'
+  else
+    swaymsg -q 'workspace number 1'; swaymsg -q '[app_id="(?i)geforce"] focus' 2>/dev/null || true
+  fi
+}
+hub_mode() { curl -fs -o /dev/null --max-time 1 http://127.0.0.1:7700/api/status; }
 term()  { rm -f "$flag"; swaymsg -q 'workspace tools'; foot --app-id gfn-term "$@"; }
 
 # Dual boot: onyx-bootmenu writes the other system's name here when it finds one.
 other=$(cat /run/onyx/other-os 2>/dev/null || true)
-items=("Return to GeForce NOW")
+if hub_mode; then
+  items=("Return to game" "Back to hub (close game)")
+else
+  items=("Return to GeForce NOW")
+fi
 [[ -n $other ]] && items+=("Switch to $other")
 
 choice=$(pick "$prompt" "${items[@]}" \
@@ -45,6 +57,9 @@ choice=$(pick "$prompt" "${items[@]}" \
   "Power off")
 
 case $choice in
+  "Back to hub (close game)")
+    curl -fs -X POST -H 'Content-Type: application/json' -d '{"name":"close"}' \
+      http://127.0.0.1:7700/api/action >/dev/null || swaymsg -q 'workspace number 1' ;;
   "Switch to "*)
     # Sets UEFI BootNext to the other OS, then reboots straight into it.
     if sudo -n /usr/local/bin/onyx-bootmenu next-other; then

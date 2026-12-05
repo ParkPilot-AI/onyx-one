@@ -29,9 +29,13 @@ jobs:
             archiso/airootfs/usr/local/bin/onyx-install \
             files/usr/local/bin/onyx-firstboot files/usr/local/bin/onyx-bootmenu \
             files/usr/local/bin/onyx-btautopair files/usr/local/bin/onyx-update files/usr/local/bin/gfn-display \
+            files/usr/local/bin/onyx-start files/usr/local/bin/onyx-hub-session files/usr/local/bin/onyx-web \
             files/usr/local/bin/gfn-{session,launcher,browser,callback,powermenu,btpair}
-      - name: Python syntax
-        run: python3 -m py_compile files/usr/local/bin/gfn-padmenu tools/make-boot-theme.py
+      - name: Python / JS / JSON syntax
+        run: |
+          python3 -m py_compile files/usr/local/bin/gfn-padmenu tools/make-boot-theme.py files/usr/local/lib/onyx-hub/server.py
+          node --check files/usr/local/lib/onyx-hub/ui/app.js
+          for f in files/etc/onyx-hub/*.json; do python3 -m json.tool "$f" >/dev/null; done
 
   iso:
     needs: lint

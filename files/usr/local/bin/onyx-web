@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# onyx-web <id> <url> – open a browser-based cloud gaming service as a fullscreen app.
+# Chromium (cloud services perform best there), one persistent profile per service so
+# sign-ins stick, hardware video decode via VA-API (Mesa), controllers via the Gamepad API.
+# Leave with: hold View + Menu → "Back to hub", or Alt+F4 on a keyboard.
+set -u
+id=${1:?id}
+url=${2:?url}
+profile="${XDG_DATA_HOME:-$HOME/.local/share}/onyx-hub/web/$id"
+mkdir -p "$profile"
+
+exec chromium \
+  --user-data-dir="$profile" \
+  --app="$url" \
+  --kiosk \
+  --start-fullscreen \
+  --ozone-platform=wayland \
+  --enable-features=AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL,VaapiVideoDecoder,VaapiIgnoreDriverChecks \
+  --ignore-gpu-blocklist \
+  --enable-gpu-rasterization \
+  --autoplay-policy=no-user-gesture-required \
+  --password-store=basic \
+  --no-first-run \
+  --no-default-browser-check \
+  --noerrdialogs \
+  --disable-session-crashed-bubble \
+  --disable-features=Translate,MediaRouter \
+  --check-for-update-interval=31536000

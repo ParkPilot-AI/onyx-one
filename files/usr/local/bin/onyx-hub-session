@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# onyx-hub-session – start the ONYX ONE gaming hub (backend + fullscreen UI) and keep
+# it running. Started by sway when ONYX_START=hub (the default).
+set -u
+# shellcheck source=/dev/null
+source /etc/gfn-appliance/gfn.conf 2>/dev/null || true
+PORT=${ONYX_HUB_PORT:-7700}
+RUN=${XDG_RUNTIME_DIR:-/tmp}
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/onyx-hub"
+PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/onyx-hub/ui-profile"
+mkdir -p "$STATE" "$PROFILE"
+
+exec 8>"$RUN/onyx-hub-session.lock"
+flock -n 8 || exit 0
+
+# GeForce NOW sign-in: pre-approve the sign-in browser for the portal (no chooser).
+for m in x-scheme-handler/http x-scheme-handler/https text/html; do
+  flatpak permission-set desktop-used-apps "$m" com.nvidia.geforcenow gfn-auth-browser 3 3 >/dev/null 2>&1 || true
+done
+
+# Backend (restarted if it ever dies)
+(
+  while :; do
+    python3 /usr/local/lib/onyx-hub/server.py >>"$STATE/server.log" 2>&1
+    sleep 1
+  done
+) &
+
+for _ in $(seq 50); do
+  curl -fs -o /dev/null "http://127.0.0.1:$PORT/api/status" && break
+  sleep 0.2
+done
+
+# UI watchdog: the hub is the home screen, so it must always come back.
+while :; do
+  (
+    echo "$BASHPID" >"$RUN/onyx-hub-ui.pid"
+    exec chromium \
+      --user-data-dir="$PROFILE" \
+      --app="http://127.0.0.1:$PORT/" \
+      --kiosk --start-fullscreen \
+      --ozone-platform=wayland \
+      --ignore-gpu-blocklist --enable-gpu-rasterization \
+      --no-first-run --no-default-browser-check --noerrdialogs \
+      --disable-session-crashed-bubble --disable-features=Translate,MediaRouter \
+      --disable-pinch --overscroll-history-navigation=0 \
+      --password-store=basic --check-for-update-interval=31536000
+  ) >>"$STATE/ui.log" 2>&1
+  sleep 1
+done

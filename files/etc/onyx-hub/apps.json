@@ -1,0 +1,67 @@
+{
+  "_comment": "Tiles on the ONYX ONE hub, in order. kind: flatpak | web | retro | command. Copy to ~/.config/onyx-hub/apps.json to customise; set \"enabled\": false to hide one.",
+  "apps": [
+    {
+      "id": "geforcenow",
+      "name": "GeForce NOW",
+      "provider": "NVIDIA",
+      "tagline": "Stream the PC games you own on Steam, Epic, Xbox and more.",
+      "icon": "cloud",
+      "kind": "flatpak",
+      "flatpak": "com.nvidia.geforcenow"
+    },
+    {
+      "id": "xcloud",
+      "name": "Xbox Cloud Gaming",
+      "provider": "Microsoft",
+      "tagline": "Hundreds of Game Pass games, played straight from the cloud.",
+      "icon": "cloud",
+      "kind": "web",
+      "url": "https://www.xbox.com/play"
+    },
+    {
+      "id": "luna",
+      "name": "Amazon Luna",
+      "provider": "Amazon",
+      "tagline": "Prime and Luna+ games with nothing to download.",
+      "icon": "cloud",
+      "kind": "web",
+      "url": "https://luna.amazon.com/"
+    },
+    {
+      "id": "boosteroid",
+      "name": "Boosteroid",
+      "provider": "Boosteroid",
+      "tagline": "Play your PC library on Boosteroid's cloud servers.",
+      "icon": "cloud",
+      "kind": "web",
+      "url": "https://cloud.boosteroid.com/"
+    },
+    {
+      "id": "retro",
+      "name": "Retro",
+      "provider": "RetroArch",
+      "tagline": "Classic consoles from the ROMs stored on this machine.",
+      "icon": "retro",
+      "kind": "retro"
+    },
+    {
+      "id": "moonlight",
+      "name": "Moonlight",
+      "provider": "Home streaming",
+      "tagline": "Stream games from your own gaming PC running Sunshine or GeForce Experience.",
+      "icon": "home",
+      "kind": "flatpak",
+      "flatpak": "com.moonlight_stream.Moonlight"
+    },
+    {
+      "id": "steamlink",
+      "name": "Steam Link",
+      "provider": "Valve",
+      "tagline": "Stream your Steam library from a PC on your network.",
+      "icon": "home",
+      "kind": "flatpak",
+      "flatpak": "com.valvesoftware.SteamLink"
+    }
+  ]
+}

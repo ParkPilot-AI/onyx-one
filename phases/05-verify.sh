@@ -97,6 +97,23 @@ if [[ -d /sys/module/amdgpu ]]; then
 fi
 [[ $(sysctl -n net.core.rmem_max) -ge 33554432 ]] && ok "Streaming UDP buffers raised" || note "UDP buffers at default"
 
+hdr "Gaming hub"
+if curl -fs -o /dev/null --max-time 2 http://127.0.0.1:7700/api/status; then
+  ok "Hub backend responding"
+  curl -fs http://127.0.0.1:7700/api/apps | jq -r '.apps[] | "      \(.name): \(.status)"'
+  roms=$(curl -fs http://127.0.0.1:7700/api/roms | jq '[.systems[].count] | add')
+  echo "      ROMs found: ${roms:-0} (in ~/ROMs/<system>)"
+else
+  note "Hub not running (ONYX_START=geforcenow, or not inside the session)"
+fi
+cores=$(ls /usr/lib/libretro/*_libretro.so 2>/dev/null | wc -l)
+(( cores > 0 )) && ok "$cores RetroArch emulator cores installed" || bad "No RetroArch cores installed"
+if command -v vainfo >/dev/null; then
+  vainfo 2>/dev/null | grep -qE 'VAProfileHEVCMain|VAProfileH264' \
+    && ok "VA-API hardware decode for browser services (Xbox Cloud, Luna, Boosteroid)" \
+    || note "VA-API decode not detected – browser streams will use the CPU"
+fi
+
 hdr "Audio"
 pactl info 2>/dev/null | grep -q 'PipeWire' && ok "pipewire-pulse serving PulseAudio clients" || bad "PulseAudio server is not PipeWire"
 echo "      default sink: $(pactl get-default-sink 2>/dev/null)"

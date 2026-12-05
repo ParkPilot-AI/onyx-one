@@ -1,0 +1,24 @@
+{
+  "_comment": "Retro systems: ROM folder under ~/ROMs, accepted file types, and libretro cores to try in order. Copy to ~/.config/onyx-hub/systems.json to customise.",
+  "systems": [
+    {"id": "nes",          "name": "NES",                    "exts": ["nes", "fds", "unf", "zip", "7z"],             "cores": ["mesen", "nestopia", "fceumm"]},
+    {"id": "snes",         "name": "Super Nintendo",         "exts": ["sfc", "smc", "fig", "bs", "zip", "7z"],       "cores": ["snes9x", "bsnes"]},
+    {"id": "n64",          "name": "Nintendo 64",            "exts": ["n64", "z64", "v64", "zip", "7z"],             "cores": ["mupen64plus_next", "parallel_n64"]},
+    {"id": "gc",           "name": "GameCube",               "exts": ["iso", "rvz", "gcz", "ciso"],                  "cores": ["dolphin"]},
+    {"id": "gb",           "name": "Game Boy",               "exts": ["gb", "zip", "7z"],                            "cores": ["sameboy", "gambatte", "mgba"]},
+    {"id": "gbc",          "name": "Game Boy Color",         "exts": ["gbc", "zip", "7z"],                           "cores": ["sameboy", "gambatte", "mgba"]},
+    {"id": "gba",          "name": "Game Boy Advance",       "exts": ["gba", "zip", "7z"],                           "cores": ["mgba"]},
+    {"id": "nds",          "name": "Nintendo DS",            "exts": ["nds", "zip", "7z"],                           "cores": ["melonds", "melondsds", "desmume"]},
+    {"id": "megadrive",    "name": "Mega Drive / Genesis",   "exts": ["md", "gen", "smd", "bin", "zip", "7z"],       "cores": ["genesis_plus_gx", "picodrive"]},
+    {"id": "mastersystem", "name": "Master System",          "exts": ["sms", "zip", "7z"],                           "cores": ["genesis_plus_gx", "picodrive"]},
+    {"id": "gamegear",     "name": "Game Gear",              "exts": ["gg", "zip", "7z"],                            "cores": ["genesis_plus_gx"]},
+    {"id": "segacd",       "name": "Mega-CD / Sega CD",      "exts": ["chd", "cue", "m3u"],                          "cores": ["genesis_plus_gx", "picodrive"]},
+    {"id": "saturn",       "name": "Saturn",                 "exts": ["chd", "cue", "m3u"],                          "cores": ["mednafen_saturn", "kronos", "yabause"]},
+    {"id": "dreamcast",    "name": "Dreamcast",              "exts": ["chd", "cdi", "gdi", "m3u"],                   "cores": ["flycast"]},
+    {"id": "psx",          "name": "PlayStation",            "exts": ["chd", "cue", "m3u", "pbp"],                   "cores": ["mednafen_psx_hw", "swanstation", "pcsx_rearmed", "mednafen_psx"]},
+    {"id": "psp",          "name": "PSP",                    "exts": ["iso", "cso", "chd", "pbp"],                   "cores": ["ppsspp"]},
+    {"id": "pcengine",     "name": "PC Engine / TurboGrafx", "exts": ["pce", "cue", "chd", "zip"],                   "cores": ["mednafen_pce", "mednafen_pce_fast"]},
+    {"id": "atari2600",    "name": "Atari 2600",             "exts": ["a26", "bin", "zip"],                          "cores": ["stella", "stella2014"]},
+    {"id": "arcade",       "name": "Arcade",                 "exts": ["zip", "7z"],                                  "cores": ["fbneo", "mame2003_plus", "mame"]}
+  ]
+}

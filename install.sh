@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # GeForce NOW appliance installer – runs phases 1–4 on a minimal Arch install.
 # Usage: sudo ./install.sh            (all phases)
-#        sudo ./install.sh 02 03      (selected phases)
+#        sudo ./install.sh 02 03b     (selected phases)
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 source phases/lib.sh
 require_root
 
 phases=("$@")
-(( ${#phases[@]} )) || phases=(01 02 03 04)
+(( ${#phases[@]} )) || phases=(01 02 03 03b 04)
 
 trap revoke_build_sudo EXIT
 

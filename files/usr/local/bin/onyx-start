@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# onyx-start – what the console boots into (ONYX_START in /etc/gfn-appliance/gfn.conf):
+#   hub        the ONYX ONE gaming hub (default)
+#   geforcenow straight into GeForce NOW, relaunched if it closes (original behaviour)
+# shellcheck source=/dev/null
+source /etc/gfn-appliance/gfn.conf 2>/dev/null || true
+case ${ONYX_START:-hub} in
+  geforcenow|gfn) exec /usr/local/bin/gfn-launcher ;;
+  *)              exec /usr/local/bin/onyx-hub-session ;;
+esac

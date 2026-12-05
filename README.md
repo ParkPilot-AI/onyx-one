@@ -1,6 +1,6 @@
 # Onyx One
 
-**An Arch Linux based console for NVIDIA GeForce NOW.**
+**An Arch Linux based cloud and retro gaming console: GeForce NOW, Xbox Cloud Gaming, Amazon Luna, Boosteroid, RetroArch, Moonlight and Steam Link behind one controller-friendly hub.**
 
 > Unofficial community project, not affiliated with or endorsed by NVIDIA or Microsoft. GeForce NOW, Xbox and their logos are trademarks of their owners. The GeForce NOW app and the Xbox Wireless Adapter firmware are **not** redistributed here: they are downloaded from their vendors on your own machine during install or first boot.
 
@@ -18,6 +18,46 @@
 5. Reboot. On first boot, `onyx-firstboot` installs GeForce NOW and the GPU runtime that matches your driver, with a progress screen. After that the box starts straight into GeForce NOW.
 
 The appliance's scripts are kept on the installed system in `/opt/onyx-one`.
+
+## The ONYX ONE gaming hub
+
+ONYX ONE boots into a console-style home screen: black background, the ONYX ONE green, and big tiles you can drive entirely with an Xbox controller. A keyboard or a TV remote that acts as one also works.
+
+![Hub](docs/hub-home.png)
+
+| Tile | How it runs | Notes |
+|---|---|---|
+| **GeForce NOW** | NVIDIA's native Flatpak | Sign-in opens a fullscreen browser and returns automatically |
+| **Xbox Cloud Gaming** | Chromium app window (`xbox.com/play`) | Game Pass Ultimate. Chromium is used because cloud services run best in Chromium-based browsers |
+| **Amazon Luna** | Chromium app window | Luna Standard comes with Prime; Luna+ optional |
+| **Boosteroid** | Chromium app window | Its Linux app is an Ubuntu `.deb`, so the hub uses the browser version |
+| **Retro** | RetroArch + your ROMs | Built-in library browser: pick a system, pick a game |
+| **Moonlight** | Flathub | Stream from your own gaming PC (Sunshine / GeForce Experience) |
+| **Steam Link** | Flathub | Stream your Steam library from a PC on your network |
+
+Each browser service keeps its own profile, so sign-ins stick. Video is hardware-decoded (VA-API from Mesa), and controllers reach the games through the browser's Gamepad API.
+
+**Getting around**
+- **A** select, **B** back. The **System** row holds Pair controller, Audio output, Network, Update, Switch to ONYX, Restart and Power off.
+- When an app or game exits, you're returned to the hub.
+- **Hold View + Menu** for 1.5 s from anywhere to open the system menu, which has *Back to hub (close game)*. Browser services have no close button of their own, so this is how you leave them.
+- In RetroArch, holding **View** and pressing: **Menu** quits to the hub, **X** opens the RetroArch menu, **RB/LB** save/load state. Games resume where you left off.
+
+### Retro: ROMs on the machine's own drive
+
+![Retro library](docs/hub-retro.png)
+
+ROMs live in `~/ROMs/<system>/` on ONYX ONE's SSD. The folders are created for you: `nes snes n64 gc gb gbc gba nds megadrive mastersystem gamegear segacd saturn dreamcast psx psp pcengine atari2600 arcade`. BIOS files go in `~/ROMs/bios`, and saves and states sit next to them.
+
+- **From a USB drive:** put a `ROMs` folder (with the same system folders inside) on the stick, plug it into ONYX ONE, open **Retro** and press **Y**. Existing files are never overwritten.
+- **Over the network:** `scp`/`rsync` into `~/ROMs/<system>/`.
+- Multi-disc games: put the `.cue`/`.chd` files plus an `.m3u` in one folder; the library shows a single entry.
+- Emulator cores come from Arch's official `libretro-*` packages. For anything missing, use **X → RetroArch → Online Updater → Core Downloader**.
+- Systems, file types and preferred cores are in `/etc/onyx-hub/systems.json`. Hub tiles are in `/etc/onyx-hub/apps.json`; copy either to `~/.config/onyx-hub/` to customise.
+
+Only use ROMs and BIOS files you're legally entitled to; none are included.
+
+To boot straight into GeForce NOW instead of the hub, set `ONYX_START="geforcenow"` in `gfn.conf`.
 
 ## Recommended hardware: GMKtec K12
 

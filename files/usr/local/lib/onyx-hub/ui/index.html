@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ONYX ONE Hub</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg-glow"></div>
+
+  <header class="topbar">
+    <img class="brand" src="brand.png" alt="ONYX ONE">
+    <div class="status">
+      <div id="pads" class="pads"></div>
+      <div id="net" class="net"></div>
+      <div id="clock" class="clock">--:--</div>
+    </div>
+  </header>
+
+  <!-- HOME -->
+  <main id="home" class="view active">
+    <section class="hero">
+      <div class="eyebrow" id="hero-provider">&nbsp;</div>
+      <h1 id="hero-title">&nbsp;</h1>
+      <p id="hero-tagline">&nbsp;</p>
+      <div class="chip" id="hero-chip"></div>
+    </section>
+
+    <section class="row">
+      <div class="row-label">Play</div>
+      <div class="tiles-viewport"><div class="tiles" id="tiles"></div></div>
+    </section>
+
+    <section class="row settings-row">
+      <div class="row-label">System</div>
+      <div class="pills" id="pills"></div>
+    </section>
+  </main>
+
+  <!-- RETRO LIBRARY -->
+  <main id="retro" class="view">
+    <section class="retro-head">
+      <div class="eyebrow">Retro library</div>
+      <h1 id="retro-title">Choose a system</h1>
+      <p id="retro-sub">&nbsp;</p>
+    </section>
+    <div class="retro-body">
+      <nav class="systems" id="systems"></nav>
+      <div class="roms" id="roms"></div>
+    </div>
+  </main>
+
+  <!-- MODAL (audio output, confirmations, messages) -->
+  <div id="modal" class="modal hidden">
+    <div class="sheet">
+      <h2 id="modal-title"></h2>
+      <p id="modal-text"></p>
+      <div id="modal-items" class="modal-items"></div>
+    </div>
+  </div>
+
+  <!-- LAUNCH OVERLAY -->
+  <div id="launching" class="launching hidden">
+    <img class="brand big" src="brand.png" alt="">
+    <div class="spinner"></div>
+    <div id="launching-text">Starting…</div>
+    <div class="hint-small">Hold <b>View</b> + <b>Menu</b> to come back here</div>
+  </div>
+
+  <footer class="hints" id="hints"></footer>
+  <div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
