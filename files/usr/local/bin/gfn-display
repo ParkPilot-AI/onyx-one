@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# gfn-display – pick the best video mode for every connected screen.
+#   highest 16:9 resolution, then highest refresh up to ONYX_MAX_REFRESH (default 120),
+#   and variable refresh rate (VRR) on if the TV/monitor supports it.
+# TVs often advertise 60 Hz as "preferred" even when they can do 120 Hz; sway would
+# otherwise pick that. Runs at session start and again on every display hotplug
+# (TV switched on, input changed, cable replugged).
+#
+#   gfn-display          apply once
+#   gfn-display --watch  apply now and after every output change
+#
+# Override in /etc/gfn-appliance/gfn.conf: ONYX_DISPLAY_MODE="3840x2160@60Hz"
+set -u
+# shellcheck source=/dev/null
+source /etc/gfn-appliance/gfn.conf 2>/dev/null || true
+MODE=${ONYX_DISPLAY_MODE:-auto}
+CAP=${ONYX_MAX_REFRESH:-120}
+VRR=${ONYX_VRR:-1}
+
+apply() {
+  local outs name mode
+  if [[ $MODE != auto ]]; then
+    swaymsg -q "output * mode $MODE" || true
+  else
+    outs=$(swaymsg -t get_outputs -r 2>/dev/null | jq -r --argjson cap "$CAP" '
+      .[] | select(.active) | .name as $n
+      | [.modes[] | select(.refresh <= ($cap * 1000 + 500))] as $all
+      | ([$all[] | select(.width * 9 == .height * 16)] | if length > 0 then . else $all end)
+      | max_by(.width * .height * 1000000 + .refresh)
+      | "\($n) \(.width)x\(.height)@\(.refresh / 1000)Hz"')
+    while read -r name mode; do
+      [[ -n ${name:-} && -n ${mode:-} ]] || continue
+      swaymsg -q "output $name mode $mode" || true
+    done <<<"$outs"
+  fi
+  if [[ $VRR == 1 ]]; then
+    swaymsg -q 'output * adaptive_sync on' 2>/dev/null || true
+  fi
+}
+
+apply
+if [[ ${1:-} == --watch ]]; then
+  # One line of JSON per output event; debounce so a mode change we make
+  # ourselves doesn't loop.
+  swaymsg -t subscribe -m '["output"]' 2>/dev/null | while read -r _; do
+    sleep 2
+    apply
+    while read -r -t 3 _; do :; done   # drain events caused by apply
+  done
+fi

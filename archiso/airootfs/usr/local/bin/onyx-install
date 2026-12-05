@@ -91,7 +91,14 @@ GPU=$(d --title "Graphics" --default-item "$auto" --menu \
   nvidia-legacy "NVIDIA GTX 9xx / 10xx (580xx driver from AUR)") || { clear; exit 1; }
 
 # ---------------------------------------------------------------- controllers
-CTRL=$(d --title "Controllers" --menu "Bluetooth Xbox controllers are always supported (xpadneo).\nHow will you connect controllers over USB?" 14 76 2 \
+ctrl_default=xpad
+for dev in /sys/bus/usb/devices/*; do
+  [[ -f $dev/idVendor ]] || continue
+  case "$(cat "$dev/idVendor"):$(cat "$dev/idProduct")" in
+    045e:02e6|045e:02fe|045e:02f9|045e:091e) ctrl_default=xone ;;
+  esac
+done
+CTRL=$(d --title "Controllers" --default-item "$ctrl_default" --menu "Bluetooth Xbox controllers always work: hold the pair button and they connect by themselves.\nWhich USB option do you need?" 14 76 2 \
   xpad "USB cable only (built-in kernel driver)" \
   xone "Xbox Wireless Adapter dongle and/or USB cable (xone)") || { clear; exit 1; }
 

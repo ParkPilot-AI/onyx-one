@@ -73,8 +73,29 @@ n_fp=$(flatpak run --command=sh "$APP" -c 'ls /dev/input/event* 2>/dev/null | wc
 
 hdr "Bluetooth"
 check "bluetooth.service active" systemctl is-active bluetooth.service
+check "auto-pairing service running" systemctl is-active onyx-btautopair.service
+if [[ -e /sys/module/btusb/parameters/enable_autosuspend ]]; then
+  [[ $(cat /sys/module/btusb/parameters/enable_autosuspend) == N ]] \
+    && ok "Bluetooth USB autosuspend off (MT7922 lock-up fix)" \
+    || bad "btusb autosuspend still on – reboot after install"
+fi
+grep -q '^MinConnectionInterval *= *6' /etc/bluetooth/main.conf && ok "Low-latency BLE connection interval set" || note "BLE connection interval not tuned"
 bluetoothctl show 2>/dev/null | grep -q 'Powered: yes' && ok "Adapter powered" || bad "Adapter not powered"
 bluetoothctl devices Paired 2>/dev/null | sed 's/^/      /'
+
+hdr "Display & network"
+if command -v swaymsg >/dev/null && [[ -n ${SWAYSOCK:-} ]]; then
+  swaymsg -t get_outputs -r | jq -r '.[] | select(.active) | "      \(.name): \(.current_mode.width)x\(.current_mode.height) @ \(.current_mode.refresh/1000) Hz, VRR \(.adaptive_sync_status)"'
+fi
+kv=$(uname -r | cut -d. -f1-2)
+if [[ -d /sys/module/amdgpu ]]; then
+  if [[ $(printf '%s\n7.4\n' "$kv" | sort -V | head -n1) != 7.4 ]]; then   # kernel < 7.4
+    note "Kernel $kv: AMD HDMI 2.1 (4K120 over HDMI) arrives with Linux 7.4 – use 'Update system' when Arch ships it, or the DisplayPort output now"
+  else
+    ok "Kernel $kv: AMD HDMI 2.1 enabled by default"
+  fi
+fi
+[[ $(sysctl -n net.core.rmem_max) -ge 33554432 ]] && ok "Streaming UDP buffers raised" || note "UDP buffers at default"
 
 hdr "Audio"
 pactl info 2>/dev/null | grep -q 'PipeWire' && ok "pipewire-pulse serving PulseAudio clients" || bad "PulseAudio server is not PipeWire"

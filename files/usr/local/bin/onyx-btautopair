@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# onyx-btautopair – console-style Bluetooth pairing for Xbox controllers.
+#
+# While NO controller is connected (Bluetooth or USB), scan in short bursts. Any Xbox
+# controller in pairing mode (pair button held, logo flashing fast) is paired, trusted
+# and connected automatically – no menu, no keyboard. Once a controller is present the
+# radio stops scanning, so it never costs latency or Wi-Fi bandwidth during play.
+# Add a second pad with: menu → "Pair Xbox controller", or just turn the first one off.
+set -u
+SCAN_SECS=${SCAN_SECS:-8}
+IDLE_SECS=${IDLE_SECS:-20}
+NAME_RE='[Xx][Bb][Oo][Xx]'
+
+log() { echo "onyx-btautopair: $*"; }
+
+adapter_ready() { bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; }
+
+controller_present() {
+  # USB / dongle pads
+  compgen -G '/dev/input/by-id/*-event-joystick' >/dev/null && return 0
+  # Bluetooth pads
+  bluetoothctl devices Connected 2>/dev/null | grep -qE "$NAME_RE|[Cc]ontroller|[Gg]amepad"
+}
+
+pair_new() {
+  local _ mac name
+  while read -r _ mac name; do
+    [[ $name =~ $NAME_RE ]] || continue
+    bluetoothctl info "$mac" 2>/dev/null | grep -q 'Paired: yes' && continue
+    log "pairing $name ($mac)"
+    if bluetoothctl --agent NoInputNoOutput pair "$mac" >/dev/null 2>&1 \
+       && bluetoothctl trust "$mac" >/dev/null 2>&1 \
+       && bluetoothctl connect "$mac" >/dev/null 2>&1; then
+      log "paired $name"
+    else
+      log "pairing $mac failed – will retry while it stays in pairing mode"
+      bluetoothctl remove "$mac" >/dev/null 2>&1 || true
+    fi
+  done < <(bluetoothctl devices 2>/dev/null)
+}
+
+while :; do
+  if ! adapter_ready; then
+    bluetoothctl power on >/dev/null 2>&1
+    sleep 5; continue
+  fi
+  if controller_present; then
+    sleep 30; continue
+  fi
+  bluetoothctl --timeout "$SCAN_SECS" scan on >/dev/null 2>&1
+  pair_new
+  sleep "$IDLE_SECS"
+done

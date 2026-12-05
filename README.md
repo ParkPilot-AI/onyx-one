@@ -19,6 +19,29 @@
 
 The appliance's scripts are kept on the installed system in `/opt/onyx-one`.
 
+## Recommended hardware: GMKtec K12
+
+ONYX ONE is tuned for the **GMKtec NucBox K12** (Ryzen 7 H 255, Radeon 780M, MediaTek MT7922 Wi-Fi/Bluetooth, 2× Realtek 2.5GbE, HDMI 2.1, DP 1.4, USB4, three M.2 slots). The tuning is generic: any AMD mini PC with similar parts gets the same treatment.
+
+| Area | What ONYX ONE does |
+|---|---|
+| Graphics / decode | Detects AMD and installs Mesa RADV. The GeForce NOW sandbox is told to expose Vulkan Video decode (`RADV_PERFTEST=video_decode`, harmless if already on) |
+| Display | `gfn-display` picks the best 16:9 mode and the highest refresh up to 120 Hz. TVs often report 60 Hz as "preferred" even when 120 works. It turns VRR on and re-applies when the TV is switched on or its input changes. Override with `ONYX_DISPLAY_MODE` |
+| HDMI 2.1 / 4K120 | AMD's Linux HDMI 2.1 support is on by default from **Linux 7.4** (due late Dec 2026). Until Arch ships it, HDMI gives 4K60. Use **Update system** in the menu once it's out, or use the DisplayPort output with a DP→HDMI 2.1 adapter now |
+| Bluetooth (MT7922) | USB autosuspend off. Otherwise the radio can lock up while controllers are switched off and need a power cycle. Low-latency BLE connection interval (7.5–11.25 ms) for current Xbox pad firmware |
+| Network | Wi-Fi power saving off, larger UDP receive buffers for high-bitrate streams. Ethernet recommended: either 2.5GbE port works |
+| Power | Never sleeps; the power button shuts down cleanly. In the BIOS: **Secure Boot off**, **power on after AC loss** on |
+
+## Xbox controllers out of the box
+
+| Connection | Works how | Setup |
+|---|---|---|
+| **Bluetooth** (Xbox One S/X, Series X\|S, Elite 2, Adaptive) | `xpadneo`: rumble, battery level, correct layout | **None.** Turn the pad on, hold its pair button until the logo flashes fast, and it connects within ~30 s. After that it reconnects whenever you press the Xbox button |
+| **USB cable** (Xbox, Xbox 360, third-party) | in-kernel `xpad` | Plug in |
+| **Xbox Wireless Adapter** (dongle) | `xone` + firmware | Chosen automatically if the dongle is plugged in during install. Then press the dongle's button and the pad's pair button |
+
+Auto-pairing (`onyx-btautopair`) only scans while **no** controller is connected, so it never affects latency or Wi-Fi during play. To add a second Bluetooth pad while one is on, use **menu → Pair Xbox controller**. If a pad pairs but keeps dropping, update its firmware once with the Xbox Accessories app on Windows or an Xbox.
+
 ## Install on an existing Arch system (manual)
 
 The installer just runs this repo's `install.sh` inside the new system. You can do the same on any minimal Arch install; see *Quick start* below.
@@ -172,7 +195,7 @@ ReconnectAttempts = 7
 ReconnectIntervals = 1,2,4,8,16,32,64
 ```
 
-**Pairing from the couch.** Hold **View + Menu** for 1.5 s, then choose *Pair Xbox controller*. Or do it by hand:
+**Pairing from the couch.** It's automatic: with no controller connected, hold the pad's pair button and `onyx-btautopair` pairs it. To add another pad while one is connected, hold **View + Menu** for 1.5 s and choose *Pair Xbox controller*. Or do it by hand:
 ```bash
 bluetoothctl
 [bluetooth]# power on

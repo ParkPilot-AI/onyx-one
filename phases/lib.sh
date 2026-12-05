@@ -49,6 +49,19 @@ detect_gpu() {
 
 in_chroot() { systemd-detect-virt --chroot &>/dev/null; }
 
+# Xbox Wireless Adapter USB ids (original 2015 adapter, slim adapter for Windows).
+XBOX_DONGLE_IDS='045e:02e6|045e:02fe|045e:02f9|045e:091e'
+
+resolve_controller_profile() {
+  if [[ $CONTROLLER_PROFILE != auto ]]; then echo "$CONTROLLER_PROFILE"; return; fi
+  if grep -qiE "$XBOX_DONGLE_IDS" < <(for d in /sys/bus/usb/devices/*; do
+        [[ -f $d/idVendor ]] && echo "$(cat "$d/idVendor"):$(cat "$d/idProduct")"; done); then
+    echo xone
+  else
+    echo xpad
+  fi
+}
+
 installed_kernels() {
   local k
   for k in linux linux-lts linux-zen linux-hardened; do

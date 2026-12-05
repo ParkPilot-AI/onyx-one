@@ -106,6 +106,8 @@ flatpak update -y --noninteractive || true
 # --- Base services / power behaviour ----------------------------------------
 install_file etc/systemd/logind.conf.d/gfn.conf
 install_file etc/pipewire/pipewire.conf.d/10-gfn-lowlatency.conf
+install_file etc/sysctl.d/90-onyx-streaming.conf
+install_file etc/NetworkManager/conf.d/onyx-wifi.conf
 systemctl enable NetworkManager.service bluetooth.service
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
 

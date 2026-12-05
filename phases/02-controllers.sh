@@ -13,7 +13,9 @@ log "Installing xpadneo-dkms (Bluetooth: rumble, battery, correct mapping)"
 aur_install xpadneo-dkms
 
 # --- USB: xpad (in-kernel) or xone (wired + 2.4 GHz dongle) -------------------
-case $CONTROLLER_PROFILE in
+PROFILE=$(resolve_controller_profile)
+log "Controller profile: $PROFILE (configured: $CONTROLLER_PROFILE)"
+case $PROFILE in
   xone)
     log "Installing xone-dkms + dongle firmware"
     aur_install xone-dkms xone-dongle-firmware
@@ -25,7 +27,7 @@ case $CONTROLLER_PROFILE in
     rm -f /etc/modprobe.d/gfn-xone-blacklist.conf
     log "Using in-kernel xpad for wired controllers (no dongle support)"
     ;;
-  *) die "CONTROLLER_PROFILE must be xpad or xone" ;;
+  *) die "CONTROLLER_PROFILE must be auto, xpad or xone" ;;
 esac
 
 # --- BlueZ tuning ------------------------------------------------------------
@@ -49,6 +51,23 @@ set_bt General JustWorksRepairing always    # re-pair without a PIN prompt (Xbox
 set_bt Policy  AutoEnable true              # adapter powered on at boot
 set_bt Policy  ReconnectAttempts 7
 set_bt Policy  ReconnectIntervals 1,2,4,8,16,32,64
+# Newer Xbox pad firmware talks Bluetooth LE. Ask for a 7.5–11.25 ms connection
+# interval with no slave latency: lower input lag than BlueZ's 30–50 ms default.
+set_bt LE MinConnectionInterval 6
+set_bt LE MaxConnectionInterval 9
+set_bt LE ConnectionLatency 0
+
+# MediaTek MT7922 (GMKtec K12) Bluetooth: never autosuspend (see file for why).
+install_file etc/modprobe.d/onyx-bluetooth.conf
+
+# Console-style auto pairing.
+install_file usr/local/bin/onyx-btautopair 0755
+install_file etc/systemd/system/onyx-btautopair.service
+if [[ ${ONYX_BT_AUTOPAIR:-1} == 1 ]]; then
+  systemctl enable onyx-btautopair.service
+else
+  systemctl disable onyx-btautopair.service 2>/dev/null || true
+fi
 
 systemctl enable bluetooth.service
 if ! in_chroot; then

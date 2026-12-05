@@ -9,7 +9,7 @@ install -Dm0644 "$ROOT_DIR/gfn.conf" /etc/gfn-appliance/gfn.conf
 install_file etc/gfn-appliance/sway.conf
 install_file etc/gfn-appliance/fuzzel.ini
 install_file etc/xdg-desktop-portal/sway-portals.conf
-for s in gfn-session gfn-launcher gfn-browser gfn-callback gfn-powermenu gfn-btpair gfn-padmenu; do
+for s in gfn-session gfn-launcher gfn-browser gfn-callback gfn-powermenu gfn-btpair gfn-padmenu gfn-display onyx-update; do
   install_file "usr/local/bin/$s" 0755
 done
 install_file usr/local/share/applications/gfn-auth-browser.desktop
@@ -93,6 +93,12 @@ ov=(
 if [[ $GFN_FORCE_X11 == 1 ]]; then
   ov+=(--nosocket=wayland --socket=x11)
   log "GFN_FORCE_X11=1 – GeForce NOW will run under XWayland"
+fi
+# AMD (e.g. Radeon 780M in the GMKtec K12): make sure RADV exposes Vulkan Video
+# decode even if the Flatpak runtime's Mesa still hides it behind a flag.
+# Harmless where it's already on by default.
+if [[ $(detect_gpu) == amd && $GFN_EXTRA_ENV != *RADV_PERFTEST* ]]; then
+  ov+=("--env=RADV_PERFTEST=video_decode")
 fi
 for kv in $GFN_EXTRA_ENV; do ov+=("--env=$kv"); done
 flatpak override "${ov[@]}" "$APP_ID"

@@ -13,3 +13,7 @@ KERNEL=="hidraw*", KERNELS=="*:045E:*", TAG+="uaccess"
 
 # uinput – lets gfn-padmenu turn the D-pad into arrow keys while the menu is open.
 KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
+
+# Never autosuspend Xbox USB devices (wired pads, Xbox Wireless Adapter): avoids
+# pads dropping or the dongle needing a replug after idle periods.
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", TEST=="power/control", ATTR{power/control}="on"

@@ -1,0 +1,13 @@
+[Unit]
+Description=Onyx One: automatically pair Xbox controllers in pairing mode
+After=bluetooth.service
+Requires=bluetooth.service
+
+[Service]
+ExecStart=/usr/local/bin/onyx-btautopair
+Restart=always
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

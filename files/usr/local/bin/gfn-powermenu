@@ -39,6 +39,7 @@ choice=$(pick "$prompt" "${items[@]}" \
   "Audio output" \
   "Network settings" \
   "Terminal" \
+  "Update system" \
   "Restart session" \
   "Reboot" \
   "Power off")
@@ -71,6 +72,8 @@ case $choice in
     back_to_game ;;
   "Network settings")
     touch "$run/gfn-hold"; term nmtui; rm -f "$run/gfn-hold"; back_to_game ;;
+  "Update system")
+    touch "$run/gfn-hold"; term /usr/local/bin/onyx-update; rm -f "$run/gfn-hold"; back_to_game ;;
   "Terminal")
     touch "$run/gfn-hold"; term; rm -f "$run/gfn-hold"; back_to_game ;;
   "Restart session")

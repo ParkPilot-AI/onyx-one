@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# onyx-update – update the whole box from the console menu.
+# System packages (kernel, Mesa, drivers – e.g. Linux 7.4 brings HDMI 2.1 / 4K120 on
+# AMD), then Flatpaks (GeForce NOW + runtimes). Needs the console user's password.
+set -u
+echo "=== Updating ONYX ONE ==="
+echo "Your password is needed. A keyboard is required for this step."
+echo
+if sudo pacman -Syu; then
+  sudo flatpak update -y --noninteractive || true
+  sudo flatpak uninstall -y --noninteractive --unused || true
+  echo
+  read -r -p "Update finished. Reboot now to use it? [Y/n] " a
+  [[ ${a,,} == n* ]] || systemctl reboot
+else
+  echo
+  read -r -p "Update failed – see messages above. Press Enter to return." _
+fi
