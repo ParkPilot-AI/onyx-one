@@ -1,0 +1,12 @@
+[Unit]
+Description=Onyx One dual-boot menu (detect other OS, keep boot picker current)
+ConditionPathExists=/sys/firmware/efi/efivars
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/onyx-bootmenu ensure
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

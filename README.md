@@ -320,6 +320,25 @@ journalctl --user -u xdg-desktop-portal -b
 
 ---
 
+## Dual boot with another system (e.g. the IPTV box)
+
+This works with UEFI and **one system per internal disk**. The installers never share a disk, so neither system can overwrite the other. A good machine for this is the GMKtec K12, which has three M.2 slots.
+
+1. Install each system onto its own SSD. The Onyx One installer marks disks that already hold an OS with **⚠ has an OS installed**. When it asks *Dual boot?*, answer **Yes** and give the other system's name.
+2. At every boot, `onyx-bootmenu.service` looks for an EFI partition on another internal disk. When it finds one, it:
+   - installs and refreshes a **rEFInd** boot picker on Onyx One's EFI partition, then puts that picker first in the firmware boot order. The picker shows two large tiles, *GeForce NOW* and *IPTV*, uses a 5 s timeout and **remembers your last choice**. You select with the arrow keys and Enter, on a keyboard or a remote that acts as one.
+   - adds **Switch to IPTV** to the console menu (hold View+Menu). This sets UEFI `BootNext` to the other system and reboots, so you don't need a keyboard.
+3. The other system can get its own **Switch to GeForce NOW** button by shipping `files/usr/local/bin/onyx-bootmenu` with `/etc/onyx-bootmenu.conf` set to:
+   ```
+   SELF_NAME="IPTV"
+   OTHER_NAME="GeForce NOW"
+   BOOT_MENU=0        # only one system should own the picker
+   ```
+   and allowing `sudo -n /usr/local/bin/onyx-bootmenu next-other` for its user.
+
+Useful commands (as root): `onyx-bootmenu status`, `onyx-bootmenu setup`. Picker settings live in `/etc/onyx-bootmenu.conf`.
+If the other system's installer later moves itself to the front of the boot order, boot Onyx One once, from its *Switch* button or the BIOS boot menu. That restores the picker.
+
 ## Building and releasing the ISO
 
 - **CI:** every push to `main` lints the scripts and builds a test ISO, which you can download from that Actions run (kept for 5 days). Pushing a tag such as `v0.1.0` builds the ISO and publishes it, with its SHA-256 file, as a GitHub Release:

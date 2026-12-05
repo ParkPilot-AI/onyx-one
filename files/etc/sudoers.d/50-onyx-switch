@@ -1,0 +1,3 @@
+# Let the console user pick the other OS for the next boot ("Switch to …" menu item).
+# Only this exact command is allowed; it can't change anything else.
+@GFN_USER@ ALL=(root) NOPASSWD: /usr/local/bin/onyx-bootmenu next-other

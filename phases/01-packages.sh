@@ -28,6 +28,8 @@ log "Detected GPU stack: $GPU"
 
 pkgs=(
   base-devel git sudo jq dkms desktop-file-utils
+  # dual boot
+  efibootmgr refind
   # networking / bluetooth
   networkmanager bluez bluez-utils
   # Wayland kiosk

@@ -1,0 +1,210 @@
+#!/usr/bin/env bash
+# onyx-bootmenu – dual-boot helper (UEFI, one OS per internal disk).
+#
+#   onyx-bootmenu status       show what was detected
+#   onyx-bootmenu ensure       run at every boot: detect the other OS, refresh the
+#                              rEFInd boot picker (if BOOT_MENU=1) and keep it first
+#   onyx-bootmenu setup        (re)install the rEFInd picker now
+#   onyx-bootmenu next-other   make the NEXT boot go straight to the other OS
+#                              (used by the "Switch to …" menu item; no keyboard needed)
+#
+# Self-contained on purpose: the other system (e.g. the IPTV box) can ship this same
+# file with BOOT_MENU=0 and OTHER_NAME="GeForce NOW" to get its own switch button.
+set -euo pipefail
+
+CONF=/etc/onyx-bootmenu.conf
+SELF_NAME="GeForce NOW"
+OTHER_NAME="IPTV"
+BOOT_MENU=1
+MENU_TIMEOUT=5
+# shellcheck source=/dev/null
+[[ -f $CONF ]] && source "$CONF"
+
+ESP_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+STATE=/run/onyx
+MENU_LABEL="Onyx Boot Menu"
+REFIND_SRC=/usr/share/refind
+
+die() { echo "onyx-bootmenu: $*" >&2; exit 1; }
+log() { echo "onyx-bootmenu: $*"; }
+
+[[ -d /sys/firmware/efi/efivars ]] || die "not booted in UEFI mode – dual boot needs UEFI"
+[[ $EUID -eq 0 ]] || die "must run as root"
+mkdir -p "$STATE"
+
+# ---------------------------------------------------------------- helpers
+lc()        { tr '[:upper:]' '[:lower:]'; }
+part_uuid() { lsblk -dno PARTUUID "$1" | lc; }
+part_disk() { echo "/dev/$(lsblk -dno PKNAME "$1")"; }
+part_num()  { cat "/sys/class/block/${1##*/}/partition"; }
+to_efi()    { local p=${1//\//\\}; echo "$p"; }   # /EFI/x.efi -> \EFI\x.efi
+
+self_esp_mount() {
+  local m
+  for m in /boot /efi /boot/efi; do
+    [[ $(findmnt -no FSTYPE "$m" 2>/dev/null) == vfat ]] && { echo "$m"; return 0; }
+  done
+  return 1
+}
+
+SELF_MNT=$(self_esp_mount) || die "this system's EFI partition is not mounted"
+SELF_DEV=$(findmnt -no SOURCE "$SELF_MNT")
+SELF_UUID=$(part_uuid "$SELF_DEV")
+SELF_DISK=$(part_disk "$SELF_DEV")
+
+# The other OS: an EFI system partition on a different, internal (non-USB) disk.
+find_other_esp() {
+  local name ptype pk tran
+  while read -r name ptype pk; do
+    [[ -n ${pk:-} && $(lc <<<"$ptype") == "$ESP_TYPE" ]] || continue
+    [[ /dev/$pk == "$SELF_DISK" ]] && continue
+    tran=$(lsblk -dno TRAN "/dev/$pk" | tr -d ' ')
+    [[ $tran == usb || $(cat "/sys/block/$pk/removable" 2>/dev/null) == 1 ]] && continue
+    echo "/dev/$name"; return 0
+  done < <(lsblk -rno NAME,PARTTYPE,PKNAME)
+  return 1
+}
+
+# Which boot loader lives on an ESP? Prefers systemd-boot, then a vendor loader,
+# then the removable-media fallback path.
+loader_in_dir() {
+  local root=$1 cand=""
+  if [[ -f $root/EFI/systemd/systemd-bootx64.efi ]]; then
+    cand=EFI/systemd/systemd-bootx64.efi
+  else
+    cand=$(cd "$root" && find EFI -mindepth 2 -maxdepth 2 -iname '*.efi' \
+             ! -ipath 'EFI/BOOT/*' ! -ipath '*refind*' ! -iname 'mm*.efi' ! -iname 'fb*.efi' 2>/dev/null | sort | head -n1)
+    [[ -z $cand && -f $root/EFI/BOOT/BOOTX64.EFI ]] && cand=EFI/BOOT/BOOTX64.EFI
+  fi
+  [[ -n $cand ]] && echo "/$cand"
+}
+
+# Same, for an ESP that is not mounted (the other OS): mount read-only briefly.
+find_loader() {
+  local dev=$1 mnt out=""
+  mnt=$(mktemp -d)
+  mount -o ro "$dev" "$mnt" 2>/dev/null || { rmdir "$mnt"; return 1; }
+  out=$(loader_in_dir "$mnt" || true)
+  umount "$mnt"; rmdir "$mnt"
+  [[ -n $out ]] && echo "$out"
+}
+
+# Boot entry number that points at <partuuid> + <loader>, if any.
+entry_for() {
+  local uuid=$1 loader line l
+  loader=$(lc <<<"$2")                      # e.g. /efi/systemd/systemd-bootx64.efi
+  while IFS= read -r line; do
+    l=$(lc <<<"$line"); l=${l//\\//}       # backslashes -> slashes
+    [[ $l =~ ^boot[0-9a-f]{4} && $l == *"$uuid"* && $l == *"$loader"* ]] || continue
+    echo "${line:4:4}"; return 0
+  done < <(efibootmgr -v)
+}
+
+# Find or create (without touching BootOrder) an entry; prints its number.
+ensure_entry() {
+  local dev=$1 loader=$2 label=$3 uuid num
+  uuid=$(part_uuid "$dev")
+  num=$(entry_for "$uuid" "$loader")
+  if [[ -z $num ]]; then
+    efibootmgr -q --create-only --disk "$(part_disk "$dev")" --part "$(part_num "$dev")" \
+      --label "$label" --loader "$(to_efi "$loader")"
+    num=$(entry_for "$uuid" "$loader")
+  fi
+  [[ -n $num ]] || die "could not create a boot entry for $label"
+  echo "$num"
+}
+
+set_first() {
+  local n=$1 order new o
+  order=$(efibootmgr | sed -n 's/^BootOrder: //p')
+  new=$n
+  IFS=, read -ra cur <<<"$order"
+  for o in "${cur[@]}"; do [[ ${o^^} != "${n^^}" ]] && new+=",$o"; done
+  [[ $order == "$new" ]] || efibootmgr -q -o "$new"
+}
+
+# ---------------------------------------------------------------- actions
+setup_refind() {
+  local other=$1 other_loader=$2 self_loader dest
+  [[ -f $REFIND_SRC/refind_x64.efi ]] || die "refind package is not installed (pacman -S refind)"
+  self_loader=$(loader_in_dir "$SELF_MNT") || die "no boot loader found on this system's ESP"
+
+  dest=$SELF_MNT/EFI/refind
+  mkdir -p "$dest"
+  install -m0644 "$REFIND_SRC/refind_x64.efi" "$dest/refind_x64.efi"
+  rm -rf "$dest/icons"; cp -r "$REFIND_SRC/icons" "$dest/icons"
+
+  cat >"$dest/refind.conf" <<EOF
+# Generated by onyx-bootmenu – edit /etc/onyx-bootmenu.conf instead.
+timeout $MENU_TIMEOUT
+default_selection +
+use_nvram false
+resolution max
+big_icon_size 256
+small_icon_size 96
+hideui hints,badges,editor,safemode,singleuser,hwtest
+showtools reboot,shutdown,firmware
+scanfor manual
+
+menuentry "$SELF_NAME" {
+    icon    /EFI/refind/icons/os_arch.png
+    volume  $SELF_UUID
+    loader  $self_loader
+}
+
+menuentry "$OTHER_NAME" {
+    icon    /EFI/refind/icons/os_linux.png
+    volume  $(part_uuid "$other")
+    loader  $other_loader
+}
+EOF
+  local num; num=$(ensure_entry "$SELF_DEV" /EFI/refind/refind_x64.efi "$MENU_LABEL")
+  set_first "$num"
+  log "boot menu ready: '$SELF_NAME' / '$OTHER_NAME' (entry Boot$num first, ${MENU_TIMEOUT}s timeout)"
+}
+
+detect() {
+  OTHER_DEV=$(find_other_esp) || OTHER_DEV=""
+  OTHER_LOADER=""
+  [[ -n $OTHER_DEV ]] && OTHER_LOADER=$(find_loader "$OTHER_DEV" || true)
+  if [[ -n $OTHER_DEV && -n $OTHER_LOADER ]]; then
+    echo "$OTHER_NAME" >"$STATE/other-os"
+  else
+    rm -f "$STATE/other-os"
+  fi
+}
+
+case ${1:-status} in
+  status)
+    detect
+    echo "This system : $SELF_NAME  (ESP $SELF_DEV, $SELF_UUID)"
+    if [[ -n $OTHER_DEV && -n $OTHER_LOADER ]]; then
+      echo "Other system: $OTHER_NAME (ESP $OTHER_DEV, loader $OTHER_LOADER)"
+    else
+      echo "Other system: none found on another internal disk"
+    fi
+    echo "Boot menu   : $([[ $BOOT_MENU == 1 ]] && echo enabled || echo disabled)"
+    efibootmgr | sed -n '/^BootCurrent\|^BootOrder/p'
+    ;;
+  ensure)
+    detect
+    if [[ -n $OTHER_DEV && -n $OTHER_LOADER && $BOOT_MENU == 1 ]]; then
+      setup_refind "$OTHER_DEV" "$OTHER_LOADER"
+    else
+      log "no boot menu needed (other OS: ${OTHER_DEV:-none}, BOOT_MENU=$BOOT_MENU)"
+    fi
+    ;;
+  setup)
+    detect
+    [[ -n $OTHER_DEV && -n $OTHER_LOADER ]] || die "no other OS found on another internal disk"
+    setup_refind "$OTHER_DEV" "$OTHER_LOADER"
+    ;;
+  next-other)
+    detect
+    [[ -n $OTHER_DEV && -n $OTHER_LOADER ]] || die "no other OS found on another internal disk"
+    num=$(ensure_entry "$OTHER_DEV" "$OTHER_LOADER" "$OTHER_NAME")
+    efibootmgr -q --bootnext "$num"
+    log "next boot: $OTHER_NAME (Boot$num)"
+    ;;
+  *) die "usage: onyx-bootmenu status|ensure|setup|next-other" ;;
+esac

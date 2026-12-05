@@ -82,6 +82,14 @@ echo "      default sink: $(pactl get-default-sink 2>/dev/null)"
 
 hdr "Boot"
 check "greetd enabled" systemctl is-enabled greetd.service
+if [[ -d /sys/firmware/efi/efivars ]]; then
+  if [[ -f /run/onyx/other-os ]]; then
+    ok "Dual boot: other system found ($(cat /run/onyx/other-os))"
+    check "'Switch to …' allowed without password" sudo -n -l /usr/local/bin/onyx-bootmenu next-other
+  else
+    note "Dual boot: no other OS on another internal disk (fine for single-boot)"
+  fi
+fi
 check "default target graphical" sh -c '[ "$(systemctl get-default)" = graphical.target ]'
 
 printf '\n\e[1mResult: %d pass, %d fail, %d warn\e[0m\n' "$pass" "$fail" "$warnc"

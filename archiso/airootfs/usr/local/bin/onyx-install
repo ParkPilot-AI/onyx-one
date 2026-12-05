@@ -72,7 +72,9 @@ bootdisk=""; [[ -n $bootdev ]] && bootdisk=/dev/$(lsblk -no PKNAME "$bootdev" 2>
 items=()
 while read -r name type ro size model; do
   [[ $type == disk && $ro == 0 && $name != "$bootdisk" ]] || continue
-  items+=("$name" "$size ${model:-unknown}")
+  note=""
+  lsblk -rno PARTTYPE "$name" 2>/dev/null | grep -qi c12a7328-f81f-11d2-ba4b-00a0c93ec93b && note="  ⚠ has an OS installed"
+  items+=("$name" "$size ${model:-unknown}$note")
 done < <(lsblk -dnpo NAME,TYPE,RO,SIZE,MODEL)
 (( ${#items[@]} )) || fail "No installable disk found."
 DISK=$(d --title "Target disk" --menu "Choose the disk to install to.\nEVERYTHING on it will be erased." 18 72 8 "${items[@]}") || { clear; exit 1; }
@@ -92,6 +94,25 @@ GPU=$(d --title "Graphics" --default-item "$auto" --menu \
 CTRL=$(d --title "Controllers" --menu "Bluetooth Xbox controllers are always supported (xpadneo).\nHow will you connect controllers over USB?" 14 76 2 \
   xpad "USB cable only (built-in kernel driver)" \
   xone "Xbox Wireless Adapter dongle and/or USB cable (xone)") || { clear; exit 1; }
+
+# ---------------------------------------------------------------- dual boot
+BOOTMENU=0 OTHERNAME=IPTV
+if [[ $UEFI == 1 ]]; then
+  if d --title "Dual boot" --yes-label "Yes" --no-label "No" --yesno \
+"Is (or will) another system be installed on a DIFFERENT disk in this PC,
+for example your IPTV box?
+
+Yes: a boot menu appears at power-on (5 s, remembers your last choice),
+     and the console menu gets a \"Switch to …\" item.
+No:  this PC always starts straight into GeForce NOW.
+
+Nothing on the other disk is touched either way." 15 76; then
+    BOOTMENU=1
+    OTHERNAME=$(d --inputbox "Name of the other system (shown in the boot menu)" 8 60 IPTV) || OTHERNAME=IPTV
+    OTHERNAME=${OTHERNAME//[\"|\\]/}
+    [[ -n $OTHERNAME ]] || OTHERNAME=IPTV
+  fi
+fi
 
 # ---------------------------------------------------------------- identity
 HOSTNAME_=$(d --inputbox "Device name (hostname)" 8 50 onyx-one) || { clear; exit 1; }
@@ -124,6 +145,7 @@ d --title "Ready to install" --defaultno --yes-label "Erase & install" --no-labe
 Boot mode:   $([[ $UEFI == 1 ]] && echo UEFI || echo BIOS)
 Graphics:    $GPU
 Controllers: $CTRL + Bluetooth
+Dual boot:   $([[ $BOOTMENU == 1 ]] && echo "yes – boot menu with \"$OTHERNAME\"" || echo no)
 Device name: $HOSTNAME_
 User:        $USERNAME
 Time zone:   $TZ_
@@ -195,6 +217,7 @@ install_all() {
   cp -r "$SRC" "$MNT/opt/onyx-one"
   conf="$MNT/opt/onyx-one/gfn.conf"
   sed -i -E "s|^GFN_USER=.*|GFN_USER=\"$USERNAME\"|; s|^GPU_VENDOR=.*|GPU_VENDOR=\"$GPU\"|; s|^CONTROLLER_PROFILE=.*|CONTROLLER_PROFILE=\"$CTRL\"|" "$conf"
+  sed -i -E "s|^ONYX_BOOT_MENU=.*|ONYX_BOOT_MENU=\"$BOOTMENU\"|; s|^ONYX_OTHER_NAME=.*|ONYX_OTHER_NAME=\"$OTHERNAME\"|" "$conf"
   # Long step: run in the background and keep the progress screen alive with the
   # current phase and the newest log line, so it never looks frozen.
   printf '+ arch-chroot install.sh\n' >>"$LOG"

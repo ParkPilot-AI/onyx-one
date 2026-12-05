@@ -27,8 +27,12 @@ pick() { # pick <prompt> <lines…>
 back_to_game() { swaymsg -q 'workspace number 1'; swaymsg -q '[app_id="(?i)geforce"] focus' 2>/dev/null || true; }
 term()  { rm -f "$flag"; swaymsg -q 'workspace tools'; foot --app-id gfn-term "$@"; }
 
-choice=$(pick "$prompt" \
-  "Return to GeForce NOW" \
+# Dual boot: onyx-bootmenu writes the other system's name here when it finds one.
+other=$(cat /run/onyx/other-os 2>/dev/null || true)
+items=("Return to GeForce NOW")
+[[ -n $other ]] && items+=("Switch to $other")
+
+choice=$(pick "$prompt" "${items[@]}" \
   "Restart GeForce NOW" \
   "Close sign-in browser" \
   "Pair Xbox controller (Bluetooth)" \
@@ -40,6 +44,14 @@ choice=$(pick "$prompt" \
   "Power off")
 
 case $choice in
+  "Switch to "*)
+    # Sets UEFI BootNext to the other OS, then reboots straight into it.
+    if sudo -n /usr/local/bin/onyx-bootmenu next-other; then
+      systemctl reboot
+    else
+      pick "Couldn't switch systems › " "OK" >/dev/null
+      back_to_game
+    fi ;;
   "Restart GeForce NOW")
     flatpak kill "$APP" 2>/dev/null   # gfn-launcher relaunches it
     back_to_game ;;
