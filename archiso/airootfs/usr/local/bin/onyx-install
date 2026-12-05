@@ -96,11 +96,11 @@ CTRL=$(d --title "Controllers" --menu "Bluetooth Xbox controllers are always sup
   xone "Xbox Wireless Adapter dongle and/or USB cable (xone)") || { clear; exit 1; }
 
 # ---------------------------------------------------------------- dual boot
-BOOTMENU=0 OTHERNAME=IPTV
+BOOTMENU=0 OTHERNAME=ONYX
 if [[ $UEFI == 1 ]]; then
   if d --title "Dual boot" --yes-label "Yes" --no-label "No" --yesno \
 "Is (or will) another system be installed on a DIFFERENT disk in this PC,
-for example your IPTV box?
+for example ONYX, the IPTV box?
 
 Yes: a boot menu appears at power-on (5 s, remembers your last choice),
      and the console menu gets a \"Switch to …\" item.
@@ -108,9 +108,9 @@ No:  this PC always starts straight into GeForce NOW.
 
 Nothing on the other disk is touched either way." 15 76; then
     BOOTMENU=1
-    OTHERNAME=$(d --inputbox "Name of the other system (shown in the boot menu)" 8 60 IPTV) || OTHERNAME=IPTV
+    OTHERNAME=$(d --inputbox "Name of the other system (shown in the boot menu)" 8 60 ONYX) || OTHERNAME=ONYX
     OTHERNAME=${OTHERNAME//[\"|\\]/}
-    [[ -n $OTHERNAME ]] || OTHERNAME=IPTV
+    [[ -n $OTHERNAME ]] || OTHERNAME=ONYX
   fi
 fi
 

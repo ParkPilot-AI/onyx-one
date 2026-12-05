@@ -320,24 +320,43 @@ journalctl --user -u xdg-desktop-portal -b
 
 ---
 
-## Dual boot with another system (e.g. the IPTV box)
+## Dual boot: ONYX ONE + ONYX
 
-This works with UEFI and **one system per internal disk**. The installers never share a disk, so neither system can overwrite the other. A good machine for this is the GMKtec K12, which has three M.2 slots.
+**ONYX ONE** (this repo, GeForce NOW) and **ONYX** ([oled-iptv-stb](https://github.com/ParkPilot-AI/oled-iptv-stb), the IPTV player) can share one PC. This needs UEFI and **one system per internal disk**: the installers never share a disk, so neither can overwrite the other. A good machine for this is the GMKtec K12, which has three M.2 slots.
 
-1. Install each system onto its own SSD. The Onyx One installer marks disks that already hold an OS with **⚠ has an OS installed**. When it asks *Dual boot?*, answer **Yes** and give the other system's name.
+![Boot menu](docs/boot-menu-preview.png)
+
+1. Install each system onto its own SSD. The ONYX ONE installer marks disks that already hold an OS with **⚠ has an OS installed**. When it asks *Dual boot?*, answer **Yes**; the other system's name defaults to `ONYX`.
 2. At every boot, `onyx-bootmenu.service` looks for an EFI partition on another internal disk. When it finds one, it:
-   - installs and refreshes a **rEFInd** boot picker on Onyx One's EFI partition, then puts that picker first in the firmware boot order. The picker shows two large tiles, *GeForce NOW* and *IPTV*, uses a 5 s timeout and **remembers your last choice**. You select with the arrow keys and Enter, on a keyboard or a remote that acts as one.
-   - adds **Switch to IPTV** to the console menu (hold View+Menu). This sets UEFI `BootNext` to the other system and reboots, so you don't need a keyboard.
-3. The other system can get its own **Switch to GeForce NOW** button by shipping `files/usr/local/bin/onyx-bootmenu` with `/etc/onyx-bootmenu.conf` set to:
+   - installs and refreshes the branded **rEFInd** boot picker (above) on ONYX ONE's EFI partition, then puts it first in the firmware boot order. It uses a 5 s timeout and **remembers your last choice**. You select with the arrow keys and Enter, on a keyboard or a remote that acts as one.
+   - adds **Switch to ONYX** to the console menu (hold View+Menu). This sets UEFI `BootNext` to the other system and reboots, so you don't need a keyboard.
+3. ONYX can get its own **Switch to ONYX ONE** button by shipping `files/usr/local/bin/onyx-bootmenu` with `/etc/onyx-bootmenu.conf` set to:
    ```
-   SELF_NAME="IPTV"
-   OTHER_NAME="GeForce NOW"
-   BOOT_MENU=0        # only one system should own the picker
+   SELF_NAME="ONYX"
+   OTHER_NAME="ONYX ONE"
+   BOOT_MENU=0        # only ONYX ONE owns the picker
    ```
    and allowing `sudo -n /usr/local/bin/onyx-bootmenu next-other` for its user.
 
-Useful commands (as root): `onyx-bootmenu status`, `onyx-bootmenu setup`. Picker settings live in `/etc/onyx-bootmenu.conf`.
-If the other system's installer later moves itself to the front of the boot order, boot Onyx One once, from its *Switch* button or the BIOS boot menu. That restores the picker.
+Useful commands (as root): `onyx-bootmenu status`, `onyx-bootmenu setup`. Names and timeout live in `/etc/onyx-bootmenu.conf`.
+If ONYX's installer later moves itself to the front of the boot order, boot ONYX ONE once, from its *Switch* button or the BIOS boot menu. That restores the picker.
+
+### Custom logos and fonts
+
+The picker is fully themeable. The tiles, background, selection glow and on-screen font all come from `files/usr/share/onyx-bootmenu/theme/`, which `tools/make-boot-theme.py` generates:
+
+```bash
+pip install pillow
+tools/make-boot-theme.py \
+  --self-logo  brand/onyx-one.png   --other-logo brand/onyx.png \
+  --display-font brand/YourBrand-Bold.ttf \
+  --mono-font    brand/YourBrandMono.ttf \
+  --accent '#7c5cff'
+```
+
+- **Logos:** any PNG with transparency. Each is fitted above its system's name. Without logos you get the default onyx-gem mark.
+- **Fonts:** rEFInd can only draw *monospaced bitmap* fonts itself, so the brand font (`--display-font`, any TTF/OTF) is **baked into the tiles** as the wordmark. The `--mono-font` is turned into rEFInd's `font.png` for its own text, such as the countdown.
+- Commit the regenerated PNGs; new ISOs include them. On a box that's already installed, run `sudo /opt/onyx-one/install.sh 04 && sudo onyx-bootmenu setup` from `/opt/onyx-one` after pulling the changes.
 
 ## Building and releasing the ISO
 

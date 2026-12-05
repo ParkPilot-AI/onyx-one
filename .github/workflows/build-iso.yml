@@ -30,7 +30,7 @@ jobs:
             files/usr/local/bin/onyx-firstboot files/usr/local/bin/onyx-bootmenu \
             files/usr/local/bin/gfn-{session,launcher,browser,callback,powermenu,btpair}
       - name: Python syntax
-        run: python3 -m py_compile files/usr/local/bin/gfn-padmenu
+        run: python3 -m py_compile files/usr/local/bin/gfn-padmenu tools/make-boot-theme.py
 
   iso:
     needs: lint
