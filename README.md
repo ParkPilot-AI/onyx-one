@@ -59,9 +59,18 @@ Only use ROMs and BIOS files you're legally entitled to; none are included.
 
 To boot straight into GeForce NOW instead of the hub, set `ONYX_START="geforcenow"` in `gfn.conf`.
 
-## Recommended hardware: GMKtec K12
+## Recommended hardware: AMD Ryzen mini PCs
 
-ONYX ONE is tuned for the **GMKtec NucBox K12** (Ryzen 7 H 255, Radeon 780M, MediaTek MT7922 Wi-Fi/Bluetooth, 2× Realtek 2.5GbE, HDMI 2.1, DP 1.4, USB4, three M.2 slots). The tuning is generic: any AMD mini PC with similar parts gets the same treatment.
+ONYX ONE is tuned for AMD Ryzen mini PCs with Radeon graphics. Two reference machines:
+
+| | **Beelink SER9** (Ryzen AI 7 H 350) | **GMKtec K12** (Ryzen 7 H 255) |
+|---|---|---|
+| Graphics | Radeon 860M (RDNA 3.5) | Radeon 780M (RDNA 3) |
+| Wi-Fi / Bluetooth | Intel AX200 (Wi-Fi 6, BT 5.2) | MediaTek MT7922 (Wi-Fi 6E, BT 5.2) |
+| Video out | HDMI 2.1, DP, USB4 | HDMI 2.1, DP 1.4, USB4 |
+| SSD slots | 2× M.2 2280 (one per OS for dual boot) | 3× M.2 2280 |
+
+Nothing needs to be picked by hand: the installer detects AMD graphics and applies the settings below. Fixes specific to one chip, such as the MT7922 Bluetooth workaround, are harmless on the other.
 
 | Area | What ONYX ONE does |
 |---|---|
