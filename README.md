@@ -348,14 +348,14 @@ The picker is fully themeable. The tiles, background, selection glow and on-scre
 | | Wordmark | Emblem colour |
 |---|---|---|
 | ONYX ONE | `brand/onyx-one-wordmark.png` | `#B6F04F` |
-| ONYX | `brand/onyx-wordmark.png` | `#FDE68A` |
+| ONYX TV | `brand/onyx-wordmark.png` | `#E0E0E0` |
 
 ```bash
 pip install pillow
 tools/make-boot-theme.py                      # rebuild from brand/
 tools/make-boot-theme.py \
   --self-wordmark brand/onyx-one-wordmark.png --self-accent '#B6F04F' \
-  --other-wordmark brand/onyx-wordmark.png    --other-accent '#FDE68A' \
+  --other-wordmark brand/onyx-wordmark.png    --other-accent '#E0E0E0' \
   --self-logo brand/onyx-one-emblem.png       # optional: replace the gem emblem
 ```
 
