@@ -195,7 +195,21 @@ install_all() {
   cp -r "$SRC" "$MNT/opt/onyx-one"
   conf="$MNT/opt/onyx-one/gfn.conf"
   sed -i -E "s|^GFN_USER=.*|GFN_USER=\"$USERNAME\"|; s|^GPU_VENDOR=.*|GPU_VENDOR=\"$GPU\"|; s|^CONTROLLER_PROFILE=.*|CONTROLLER_PROFILE=\"$CTRL\"|" "$conf"
-  run arch-chroot "$MNT" bash /opt/onyx-one/install.sh </dev/null
+  # Long step: run in the background and keep the progress screen alive with the
+  # current phase and the newest log line, so it never looks frozen.
+  printf '+ arch-chroot install.sh\n' >>"$LOG"
+  arch-chroot "$MNT" bash /opt/onyx-one/install.sh </dev/null >>"$LOG" 2>&1 &
+  apid=$!
+  while kill -0 "$apid" 2>/dev/null; do
+    pct=36 phase="Installing packages and graphics drivers"
+    grep -q 'phases/02-' "$LOG" && pct=60 phase="Building controller drivers (slowest part)"
+    grep -q 'phases/03-' "$LOG" && pct=78 phase="Setting up the console and sign-in browser"
+    grep -q 'phases/04-' "$LOG" && pct=86 phase="Setting up auto-start"
+    last=$(tail -n 1 "$LOG" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g; s/\r.*//' | tr -cd '[:print:]' | cut -c1-70)
+    gauge "$pct" "$phase…\n\nLatest: $last\n\nThis can take 15–40 minutes. Alt+F2 for the full log."
+    sleep 2
+  done
+  wait "$apid"
 
   gauge 90 "Installing the boot loader…"
   root_uuid=$(blkid -s UUID -o value "$ROOT_PART")
