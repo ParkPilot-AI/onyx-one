@@ -80,8 +80,8 @@ def gem(size, accent):
     return im
 
 
-def tile(name, sub, display_font, accent, logo=None, highlight_word=None):
-    """Transparent 256x256 tile: logo/mark + wordmark + small subtitle."""
+def tile(name, sub, display_font, accent, logo=None, highlight_word=None, wordmark=None):
+    """Transparent 256x256 tile: logo/mark + wordmark (image or text) + small subtitle."""
     scale = 4  # supersample for smooth edges
     S = TILE * scale
     im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
@@ -98,11 +98,20 @@ def tile(name, sub, display_font, accent, logo=None, highlight_word=None):
     im.alpha_composite(lg, (int((S - lg.width) / 2), int(S * 0.13 + (mark_box - lg.height) / 2)))
 
     max_w = S - 2 * pad - 56 * scale
-    f = fit_text(d, name, display_font, max_w, 38 * scale)
+    if wordmark:
+        wm = Image.open(wordmark).convert("RGBA")
+        wm = wm.crop(wm.getchannel("A").getbbox())          # trim transparent margins
+        wm.thumbnail((max_w, int(S * 0.13)), Image.LANCZOS)
+        im.alpha_composite(wm, (int((S - wm.width) / 2), int(S * 0.665 - wm.height / 2)))
+        name = None
+    else:
+        f = fit_text(d, name, display_font, max_w, 38 * scale)
     y = int(S * 0.585)
-    total = d.textlength(name, font=f)
+    total = d.textlength(name, font=f) if name else 0
     x = (S - total) / 2
-    if highlight_word and highlight_word in name:
+    if not name:
+        pass
+    elif highlight_word and highlight_word in name:
         before, _, after = name.partition(highlight_word)
         d.text((x, y), before, font=f, fill=TEXT)
         x += d.textlength(before, font=f)
@@ -136,17 +145,17 @@ def selection(size, accent, radius):
     return im.resize((size, size), Image.LANCZOS)
 
 
-def background(accent):
+def background(left, right):
+    """Onyx black with a faint glow in each system's colour behind its tile."""
     W, H = 1920, 1080
     im = Image.new("RGB", (W, H), BG)
-    # soft radial accent glow behind the tiles
-    glow = Image.new("L", (W, H), 0)
-    gd = ImageDraw.Draw(glow)
-    rx, ry = 700, 420
-    gd.ellipse([W / 2 - rx, H / 2 - ry, W / 2 + rx, H / 2 + ry], fill=60)
-    glow = glow.filter(ImageFilter.GaussianBlur(220))
-    tint = Image.new("RGB", (W, H), tuple(int(c * 0.5) for c in accent))
-    return Image.composite(tint, im, glow)
+    for colour, cx in ((left, W * 0.40), (right, W * 0.60)):
+        glow = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(glow).ellipse([cx - 420, H / 2 - 330, cx + 420, H / 2 + 330], fill=34)
+        glow = glow.filter(ImageFilter.GaussianBlur(200))
+        tint = Image.new("RGB", (W, H), tuple(int(c * 0.55) for c in colour))
+        im = Image.composite(tint, im, glow)
+    return im
 
 
 def bitmap_font(mono_font, height):
@@ -170,11 +179,17 @@ def main():
     ap.add_argument("--self-sub", default="Cloud gaming")
     ap.add_argument("--other-name", default="ONYX")
     ap.add_argument("--other-sub", default="TV")
-    ap.add_argument("--self-logo")
-    ap.add_argument("--other-logo")
+    brand = os.path.join(here, "..", "brand")
+    ap.add_argument("--self-logo", help="emblem image for this system (default: gem mark)")
+    ap.add_argument("--other-logo", help="emblem image for the other system (default: gem mark)")
+    ap.add_argument("--self-wordmark", default=os.path.join(brand, "onyx-one-wordmark.png"),
+                    help="name as an image; replaces the text wordmark ('' to use text)")
+    ap.add_argument("--other-wordmark", default=os.path.join(brand, "onyx-wordmark.png"))
+    ap.add_argument("--self-accent", default="#B6F04F", help="emblem colour for ONYX ONE")
+    ap.add_argument("--other-accent", default="#FDE68A", help="emblem colour for ONYX")
+    ap.add_argument("--selection", default="#F2F4F7", help="highlight colour around the selected tile")
     ap.add_argument("--display-font")
     ap.add_argument("--mono-font")
-    ap.add_argument("--accent", default="#7c5cff")
     ap.add_argument("--font-height", type=int, default=28)
     ap.add_argument("--out", default=os.path.join(here, "..", "files/usr/share/onyx-bootmenu/theme"))
     a = ap.parse_args()
@@ -187,18 +202,21 @@ def main():
     mono = find_font([a.mono_font,
                       "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
                       "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"])
-    accent = hex_rgb(a.accent)
+    sa, oa, sel = hex_rgb(a.self_accent), hex_rgb(a.other_accent), hex_rgb(a.selection)
+    wm = lambda p: p if p and os.path.exists(p) else None
     os.makedirs(a.out, exist_ok=True)
 
-    tile(a.self_name, a.self_sub, display, accent, a.self_logo, highlight_word="ONE").save(os.path.join(a.out, "self.png"))
-    tile(a.other_name, a.other_sub, display, accent, a.other_logo).save(os.path.join(a.out, "other.png"))
-    selection(TILE, accent, 36).save(os.path.join(a.out, "selection_big.png"))
-    selection(64, accent, 12).save(os.path.join(a.out, "selection_small.png"))
-    background(accent).save(os.path.join(a.out, "background.png"), optimize=True)
+    tile(a.self_name, a.self_sub, display, sa, a.self_logo, highlight_word="ONE",
+         wordmark=wm(a.self_wordmark)).save(os.path.join(a.out, "self.png"))
+    tile(a.other_name, a.other_sub, display, oa, a.other_logo,
+         wordmark=wm(a.other_wordmark)).save(os.path.join(a.out, "other.png"))
+    selection(TILE, sel, 36).save(os.path.join(a.out, "selection_big.png"))
+    selection(64, sel, 12).save(os.path.join(a.out, "selection_small.png"))
+    background(sa, oa).save(os.path.join(a.out, "background.png"), optimize=True)
     bitmap_font(mono, a.font_height).save(os.path.join(a.out, "font.png"))
 
     # Preview of the whole screen (not installed; handy for README / review)
-    prev = background(accent).convert("RGBA")
+    prev = background(sa, oa).convert("RGBA")
     s = Image.open(os.path.join(a.out, "self.png"))
     o = Image.open(os.path.join(a.out, "other.png"))
     sel = Image.open(os.path.join(a.out, "selection_big.png"))

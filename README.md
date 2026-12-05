@@ -343,19 +343,26 @@ If ONYX's installer later moves itself to the front of the boot order, boot ONYX
 
 ### Custom logos and fonts
 
-The picker is fully themeable. The tiles, background, selection glow and on-screen font all come from `files/usr/share/onyx-bootmenu/theme/`, which `tools/make-boot-theme.py` generates:
+The picker is fully themeable. The tiles, background, selection glow and on-screen font all come from `files/usr/share/onyx-bootmenu/theme/`, which `tools/make-boot-theme.py` generates. With no options it uses the brand assets in `brand/`:
+
+| | Wordmark | Emblem colour |
+|---|---|---|
+| ONYX ONE | `brand/onyx-one-wordmark.png` | `#B6F04F` |
+| ONYX | `brand/onyx-wordmark.png` | `#FDE68A` |
 
 ```bash
 pip install pillow
+tools/make-boot-theme.py                      # rebuild from brand/
 tools/make-boot-theme.py \
-  --self-logo  brand/onyx-one.png   --other-logo brand/onyx.png \
-  --display-font brand/YourBrand-Bold.ttf \
-  --mono-font    brand/YourBrandMono.ttf \
-  --accent '#7c5cff'
+  --self-wordmark brand/onyx-one-wordmark.png --self-accent '#B6F04F' \
+  --other-wordmark brand/onyx-wordmark.png    --other-accent '#FDE68A' \
+  --self-logo brand/onyx-one-emblem.png       # optional: replace the gem emblem
 ```
 
-- **Logos:** any PNG with transparency. Each is fitted above its system's name. Without logos you get the default onyx-gem mark.
-- **Fonts:** rEFInd can only draw *monospaced bitmap* fonts itself, so the brand font (`--display-font`, any TTF/OTF) is **baked into the tiles** as the wordmark. The `--mono-font` is turned into rEFInd's `font.png` for its own text, such as the countdown.
+- **Wordmarks:** PNGs with transparency are used as the names, trimmed and centred. Pass `--self-wordmark ''` to draw the name in `--display-font` instead.
+- **Emblems:** by default each tile gets a faceted gem in its system's colour. `--self-logo` / `--other-logo` replace it with your own image.
+- **Fonts:** rEFInd can only draw *monospaced bitmap* fonts itself, so branding lives in the tile images. The `--mono-font` is turned into rEFInd's `font.png` for its own text, such as the countdown.
+- **Highlight:** `--selection` sets the glow around the selected tile (soft white by default, so it suits both colours).
 - Commit the regenerated PNGs; new ISOs include them. On a box that's already installed, run `sudo /opt/onyx-one/install.sh 04 && sudo onyx-bootmenu setup` from `/opt/onyx-one` after pulling the changes.
 
 ## Building and releasing the ISO
